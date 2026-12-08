@@ -7,6 +7,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/exercises_provider.dart';
 import '../../core/models/coach_link.dart';
 import '../../core/models/user.dart';
+import 'google_auth.dart';
 
 class AuthState {
   const AuthState({
@@ -103,7 +104,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> login(String identifier, String password) async {
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(isLoading: true, clearError: true);
     try {
       final res = await ref
           .read(apiClientProvider)
@@ -127,9 +128,10 @@ class AuthController extends Notifier<AuthState> {
     required String password,
     double? weight,
     double? height,
+    double? bodyFat,
     String? gender,
   }) async {
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(isLoading: true, clearError: true);
     try {
       final res = await ref
           .read(apiClientProvider)
@@ -140,6 +142,7 @@ class AuthController extends Notifier<AuthState> {
             password: password,
             weight: weight,
             height: height,
+            bodyFat: bodyFat,
             gender: gender,
           );
       final user = await _persistSession(res);
@@ -154,11 +157,73 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
+  /// Termina el inicio de sesión con Google: manda el ID token al backend.
+  Future<void> loginWithGoogle(String idToken) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .loginWithGoogle(idToken: idToken);
+      final user = await _persistSession(res);
+      state = AuthState(user: user, token: _token, initialized: true);
+    } on ApiException catch (e) {
+      state = state.copyWith(isLoading: false, error: e.message);
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Ocurrió un error inesperado. Intenta de nuevo.',
+      );
+    }
+  }
+
+  /// Muestra un error de fuera del formulario (p. ej. Google cancelado).
+  void showError(String message) {
+    state = state.copyWith(isLoading: false, error: message);
+  }
+
+  /// Confirma el código de 6 dígitos. Devuelve el error o `null`.
+  Future<String?> verifyEmail(String code) async {
+    final token = _token;
+    if (token == null) return 'Sesión expirada. Inicia sesión de nuevo.';
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .verifyEmail(token: token, code: code);
+      await _saveUser(AuthUser.fromJson(res['user'] as Map<String, dynamic>));
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Ocurrió un error inesperado. Intenta de nuevo.';
+    }
+  }
+
+  /// Pide otro código. Devuelve el error o `null`.
+  Future<String?> resendVerification() async {
+    final token = _token;
+    if (token == null) return 'Sesión expirada. Inicia sesión de nuevo.';
+    try {
+      await ref.read(apiClientProvider).resendVerification(token: token);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Ocurrió un error inesperado. Intenta de nuevo.';
+    }
+  }
+
+  Future<void> _saveUser(AuthUser user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_userKey, jsonEncode(user.toJson()));
+    state = AuthState(user: user, token: _token, initialized: true);
+  }
+
   Future<void> logout() async {
     _token = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_userKey);
+    await signOutGoogle();
     ref.invalidate(exercisesProvider);
     state = const AuthState(initialized: true);
   }

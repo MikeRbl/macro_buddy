@@ -3,56 +3,10 @@ import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { verifyToken, hashPassword, verifyPassword } from "@/lib/auth";
 import { parseProfessionalProfile, patientLocks } from "@/lib/coach";
+import { publicUser } from "@/lib/publicUser";
 
 const GENDERS = ["male", "female", "other", "prefer_not_to_say"] as const;
 type Gender = (typeof GENDERS)[number];
-
-function publicUser(user: {
-  _id: { toString(): string };
-  username: string;
-  email: string;
-  full_name?: string | null;
-  weight?: number | null;
-  height?: number | null;
-  body_fat?: number | null;
-  weight_logs?: unknown;
-  gender?: Gender | null;
-  target_calories?: number | null;
-  target_protein?: number | null;
-  target_carbs?: number | null;
-  target_fats?: number | null;
-  is_guided_mode?: boolean | null;
-  role?: string | null;
-  professional_profile?: { display_name: string; specialty: string } | null;
-}) {
-  return {
-    id: user._id.toString(),
-    username: user.username,
-    email: user.email,
-    fullName: user.full_name ?? null,
-    weight: user.weight ?? null,
-    height: user.height ?? null,
-    bodyFat: user.body_fat ?? null,
-    weightHistory: (
-      Array.isArray(user.weight_logs) ? (user.weight_logs as Array<{ date: string; weight: number }>) : []
-    )
-      .slice(-365)
-      .map((l) => ({ date: l.date, weight: l.weight })),
-    gender: user.gender ?? null,
-    targetCalories: user.target_calories ?? null,
-    targetProtein: user.target_protein ?? null,
-    targetCarbs: user.target_carbs ?? null,
-    targetFats: user.target_fats ?? null,
-    isGuidedMode: user.is_guided_mode ?? false,
-    role: user.role ?? "user",
-    professional: user.professional_profile
-      ? {
-          displayName: user.professional_profile.display_name,
-          specialty: user.professional_profile.specialty,
-        }
-      : null,
-  };
-}
 
 /** GET /api/auth/profile → el usuario de la sesión, con datos al día. */
 export async function GET(req: NextRequest) {
@@ -178,7 +132,16 @@ export async function PATCH(req: NextRequest) {
   if (typeof newPassword === "string" && newPassword) {
     const currentPassword =
       typeof body.currentPassword === "string" ? body.currentPassword : "";
-    const valid = await verifyPassword(currentPassword, user.password_hash);
+    if (newPassword.length < 6) {
+      return NextResponse.json(
+        { error: "password must be at least 6 characters" },
+        { status: 400 }
+      );
+    }
+    // Las cuentas creadas con Google no tienen contraseña: la crean aquí.
+    const valid =
+      !user.password_hash ||
+      (await verifyPassword(currentPassword, user.password_hash));
     if (!valid) {
       return NextResponse.json(
         { error: "Current password is incorrect" },

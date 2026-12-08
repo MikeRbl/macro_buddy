@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -23,6 +24,8 @@ export interface Session {
 
 interface ApiUser {
   username: string;
+  email?: string;
+  emailVerified?: boolean;
   fullName: string | null;
   role?: string;
   professional?: { displayName: string; specialty: string } | null;
@@ -90,24 +93,85 @@ function Logo({ pro = false }: { pro?: boolean }) {
   );
 }
 
+interface GoogleIdApi {
+  accounts: {
+    id: {
+      initialize(opts: { client_id: string; callback: (r: { credential: string }) => void }): void;
+      renderButton(el: HTMLElement, opts: Record<string, unknown>): void;
+    };
+  };
+}
+
+/** Botón oficial de Google (Google Identity Services). No se muestra si el backend no tiene GOOGLE_CLIENT_IDS. */
+function GoogleButton({ onCredential }: { onCredential: (idToken: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const callback = useRef(onCredential);
+  useEffect(() => {
+    callback.current = onCredential;
+  }, [onCredential]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const cfg = await fetch("/api/auth/config").then((r) => r.json()).catch(() => null);
+      const clientId: string | null = cfg?.googleClientId ?? null;
+      if (!clientId || cancelled) return;
+      const w = window as unknown as { google?: GoogleIdApi };
+      if (!w.google) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://accounts.google.com/gsi/client";
+          script.async = true;
+          script.onload = () => resolve();
+          script.onerror = () => reject();
+          document.head.appendChild(script);
+        }).catch(() => {});
+      }
+      if (cancelled || !w.google || !ref.current) return;
+      w.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: (r) => callback.current(r.credential),
+      });
+      w.google.accounts.id.renderButton(ref.current, {
+        theme: "filled_black",
+        size: "large",
+        shape: "pill",
+        text: "continue_with",
+        width: 344,
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return <div ref={ref} style={{ display: "flex", justifyContent: "center", minHeight: 0 }} />;
+}
+
 function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Sesión iniciada pero con el correo sin verificar.
+  const [pending, setPending] = useState<{ token: string; user: ApiUser } | null>(null);
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
+  async function finish(path: string, payload: unknown) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: form.get("identifier"), password: form.get("password") }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(res.status === 401 ? "Usuario o contraseña incorrectos." : (data.error ?? "No se pudo iniciar sesión."));
+        setError(
+          res.status === 401 && path.endsWith("/login")
+            ? (data.error && data.error !== "Invalid credentials" ? data.error : "Correo o contraseña incorrectos.")
+            : (data.error ?? "No se pudo iniciar sesión.")
+        );
+      } else if (data.user?.emailVerified === false) {
+        setPending({ token: data.token, user: data.user });
       } else {
         onLogin(toSession(data.token, data.user));
         return;
@@ -118,14 +182,34 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
     setBusy(false);
   }
 
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    finish("/api/auth/login", { identifier: form.get("identifier"), password: form.get("password") });
+  }
+
+  if (pending) {
+    return (
+      <VerifyEmail
+        token={pending.token}
+        email={pending.user.email ?? ""}
+        onVerified={(user) => onLogin(toSession(pending.token, user))}
+        onCancel={() => {
+          setPending(null);
+          setBusy(false);
+        }}
+      />
+    );
+  }
+
   return (
     <main className="pro-main" style={{ alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
       <form onSubmit={submit} className="card purple stack" style={{ width: "100%", maxWidth: 400, padding: 28, gap: 18 }}>
         <Logo />
         <h1 style={{ fontSize: 26 }}>Iniciar sesión</h1>
         <label className="field">
-          Correo o usuario
-          <input type="text" name="identifier" autoComplete="username" required />
+          Correo electrónico
+          <input type="email" name="identifier" autoComplete="email" required />
         </label>
         <label className="field">
           Contraseña
@@ -135,6 +219,86 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         <button className="btn primary" type="submit" disabled={busy}>
           Entrar
         </button>
+        <GoogleButton onCredential={(idToken) => finish("/api/auth/google", { idToken })} />
+      </form>
+    </main>
+  );
+}
+
+function VerifyEmail({
+  token,
+  email,
+  onVerified,
+  onCancel,
+}: {
+  token: string;
+  email: string;
+  onVerified: (user: ApiUser) => void;
+  onCancel: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function call(path: string, body?: unknown) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    return { res, data: await res.json().catch(() => ({})) };
+  }
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const { res, data } = await call("/api/auth/verify-email", {
+        code: new FormData(e.currentTarget).get("code"),
+      });
+      if (res.ok) return onVerified(data.user);
+      setError(data.error ?? "No se pudo verificar.");
+    } catch {
+      setError("No se pudo conectar con el servidor.");
+    }
+    setBusy(false);
+  }
+
+  async function resend() {
+    setError(null);
+    setInfo(null);
+    try {
+      const { res, data } = await call("/api/auth/resend-verification");
+      if (res.ok) setInfo("Te mandamos un código nuevo.");
+      else setError(data.error ?? "No se pudo reenviar.");
+    } catch {
+      setError("No se pudo conectar con el servidor.");
+    }
+  }
+
+  return (
+    <main className="pro-main" style={{ alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
+      <form onSubmit={submit} className="card purple stack" style={{ width: "100%", maxWidth: 400, padding: 28, gap: 18 }}>
+        <Logo />
+        <h1 style={{ fontSize: 26 }}>Verifica tu correo</h1>
+        <p className="muted" style={{ lineHeight: 1.5 }}>
+          Escribe el código de 6 dígitos que mandamos a <b>{email}</b>.
+        </p>
+        <label className="field">
+          Código
+          <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
+        </label>
+        {error && <p role="alert" className="error">{error}</p>}
+        {info && <p className="muted">{info}</p>}
+        <button className="btn primary" type="submit" disabled={busy}>
+          Verificar
+        </button>
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <button type="button" className="btn" onClick={resend}>Reenviar código</button>
+          <button type="button" className="btn" onClick={onCancel}>Volver</button>
+        </div>
       </form>
     </main>
   );
