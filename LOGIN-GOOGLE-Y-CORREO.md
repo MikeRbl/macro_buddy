@@ -48,8 +48,8 @@ backend (`[mail] ...`). Para una demo sin correo pon `EMAIL_VERIFICATION=off`.
      probar. (Google no acepta IPs como `http://192.168.x.x`.)
    - Copia el **Client ID**: va en `GOOGLE_CLIENT_IDS` del backend.
 4. **Cliente "Android"** (uno por cada huella SHA-1):
-   - Nombre del paquete: el `applicationId` de
-     `frontend/android/app/build.gradle.kts`.
+   - Nombre del paquete: `com.macrobuddy.app` (el `applicationId` de
+     `frontend/android/app/build.gradle.kts`, que fija el PR de despliegue).
    - SHA-1 de **debug** (para probar con `flutter run`):
      `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`
    - SHA-1 de **Play**: Play Console → tu app → Prueba y lanzamiento →
@@ -67,7 +67,7 @@ backend (`[mail] ...`). Para una demo sin correo pon `EMAIL_VERIFICATION=off`.
 iOS no está configurado (no se necesita para la entrega). En un iPhone se usa
 la versión web.
 
-> **Ojo con el nombre del paquete:** hoy es `com.example.macrobuddy` y Play
-> Store no acepta paquetes `com.example`. Cámbialo (p. ej.
-> `com.macrobuddy.app`) **antes** de crear el cliente Android de Google y de
-> subir la primera versión: después ya no se puede cambiar en Play.
+> **Nombre del paquete:** el cliente Android de Google se crea con
+> `com.macrobuddy.app`. Asegúrate de que el PR de despliegue (que cambia
+> `com.example.macrobuddy` por ese ID) esté integrado antes de generar el
+> SHA-1 y subir la app a Play.
