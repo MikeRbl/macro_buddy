@@ -113,6 +113,18 @@ class _DialogState extends ConsumerState<_Dialog> {
               ],
               onChanged: (v) => setState(() => _specialty = v ?? _specialty),
             ),
+            const SizedBox(height: 12),
+            Text(
+              'Al continuar declaras que tus datos y credenciales son '
+              'verídicos y que eres responsable de los servicios que '
+              'prestes. MacroBuddy no verifica cédulas ni credenciales y '
+              'así lo informa a los usuarios.',
+              style: TextStyle(
+                color: c.textSecondary,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
             if (error != null) ...[
               const SizedBox(height: 10),
               Text(error, style: const TextStyle(color: AppColors.danger)),
