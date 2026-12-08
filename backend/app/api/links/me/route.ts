@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serializeLink } from "@/lib/coach";
+import { credentialsByOwner } from "@/lib/credentials";
 import { connectDB } from "@/lib/db";
 import { authUser } from "@/lib/requestAuth";
 import CoachLink from "@/models/CoachLink";
@@ -7,7 +8,7 @@ import User from "@/models/User";
 
 /**
  * GET /api/links/me → mis profesionales (vínculos activos y solicitudes
- * pendientes), con su rol y permisos.
+ * pendientes), con su rol, permisos y credenciales (sin validar).
  */
 export async function GET(req: NextRequest) {
   const user = authUser(req);
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
     .lean()
     .exec();
   const byId = new Map(pros.map((p) => [p._id.toString(), p.professional_profile]));
+  const credentials = await credentialsByOwner(links.map((l) => l.professional_id));
 
   return NextResponse.json(
     links.map((l) => {
@@ -35,6 +37,8 @@ export async function GET(req: NextRequest) {
           id: l.professional_id.toString(),
           displayName: profile?.display_name ?? null,
           specialty: profile?.specialty ?? null,
+          // Documentos que subió el profesional; Macrobuddy no los valida.
+          credentials: credentials.get(l.professional_id.toString()) ?? [],
         },
       };
     })
