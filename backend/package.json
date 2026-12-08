@@ -11,7 +11,8 @@
     "seed": "tsx scripts/seed.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "import:foods": "tsx scripts/import-foods.ts",
-    "export:catalog": "tsx scripts/export-catalog.ts"
+    "export:catalog": "tsx scripts/export-catalog.ts",
+    "export:catalog:basic": "tsx scripts/export-catalog.ts --basic"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

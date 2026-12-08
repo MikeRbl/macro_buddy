@@ -93,6 +93,9 @@ export function serializeFood(doc: FoodLike) {
     servings: (doc.servings ?? []).map((s) => ({ label: s.label, grams: s.grams })),
     source: doc.source,
     popularity: doc.popularity ?? 0,
+    // La app lo usa para reemplazar los genéricos que trae empaquetados
+    // (su id es el import_key) por el registro del servidor.
+    importKey: doc.import_key ?? null,
     deleted: doc.status === "deleted",
     version: doc.version,
   };
