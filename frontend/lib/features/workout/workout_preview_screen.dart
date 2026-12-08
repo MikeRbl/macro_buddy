@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/widgets/exercise_thumbnail.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import '../create_program/add_exercises_sheet.dart';
 import 'active_workout_screen.dart';
 import 'exercise_info_sheet.dart';
+import 'voice_guide.dart';
 import 'workout_models.dart';
 import 'workout_ui.dart';
 
@@ -99,8 +99,9 @@ class _WorkoutPreviewScreenState extends ConsumerState<WorkoutPreviewScreen> {
                     isScrollControlled: true,
                     backgroundColor: c.card,
                     shape: const RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
                     ),
                     builder: (_) => ExerciseInfoSheet(exercise: exercise),
                   );
@@ -303,21 +304,70 @@ class _WorkoutPreviewScreenState extends ConsumerState<WorkoutPreviewScreen> {
       ),
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Material(
           color: c.scaffold,
-          child: SizedBox(
-            height: 54,
-            child: ElevatedButton.icon(
-              onPressed: _exercises.isEmpty ? null : _startWorkout,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text(
-                'Iniciar entrenamiento',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _VoiceGuideSwitch(),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 54,
+                  child: ElevatedButton.icon(
+                    onPressed: _exercises.isEmpty ? null : _startWorkout,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text(
+                      'Iniciar entrenamiento',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Interruptor "Guía por voz" encima del botón de iniciar. Se recuerda para
+/// los siguientes entrenamientos y también se cambia durante la sesión.
+class _VoiceGuideSwitch extends ConsumerWidget {
+  const _VoiceGuideSwitch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ThemeColors.of(context);
+    final on = ref.watch(voiceGuideEnabledProvider);
+    return SwitchListTile(
+      key: const ValueKey('voice-guide-switch'),
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      value: on,
+      activeThumbColor: AppColors.secondaryCyan,
+      onChanged: (v) => ref.read(voiceGuideEnabledProvider.notifier).set(v),
+      secondary: Icon(
+        on ? Icons.record_voice_over : Icons.voice_over_off,
+        color: on ? AppColors.secondaryCyan : c.textSecondary,
+      ),
+      title: Text(
+        'Guía por voz',
+        style: TextStyle(
+          color: c.textPrimary,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(
+        'Te dice cada serie, las repeticiones y el descanso',
+        style: TextStyle(color: c.textSecondary, fontSize: 12),
       ),
     );
   }
@@ -437,14 +487,12 @@ class _ExerciseTile extends StatelessWidget {
         : '${exercise.minReps}–${exercise.maxReps} reps';
     return Column(
       children: [
-        if (showDivider) Divider(height: 1, indent: 76, color: c.input),
+        if (showDivider) Divider(height: 1, color: c.input),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ExerciseThumbnail(url: exercise.thumbnailUrl, size: 64),
-              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

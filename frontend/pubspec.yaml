@@ -45,6 +45,8 @@ dependencies:
   pedometer: ^4.1.1
   permission_handler: ^12.0.1
   google_fonts: ^6.3.3
+  # Guía por voz en el entrenamiento (voz del teléfono / del navegador).
+  flutter_tts: ^4.2.5
   # Catálogo de alimentos local (ver lib/core/services/food_repository.dart)
   sqflite: ^2.4.2
   path: ^1.9.1

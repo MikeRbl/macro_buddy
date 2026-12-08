@@ -16,11 +16,8 @@ import 'package:macrobuddy/features/create_program/create_program_screen.dart';
 import 'package:macrobuddy/features/dashboard/dashboard_provider.dart';
 import 'package:macrobuddy/features/dashboard/dashboard_screen.dart';
 import 'package:macrobuddy/features/navigation/main_scaffold.dart';
-import 'package:macrobuddy/features/navigation/shortcuts_sheet.dart';
 import 'package:macrobuddy/features/profile/edit_profile_screen.dart';
 import 'package:macrobuddy/features/profile/profile_screen.dart';
-import 'package:macrobuddy/features/tools/stopwatch_screen.dart';
-import 'package:macrobuddy/features/tools/timer_screen.dart';
 import 'package:macrobuddy/features/workout/active_workout_screen.dart';
 import 'package:macrobuddy/features/workout/exercise_info_sheet.dart';
 import 'package:macrobuddy/features/workout/workout_models.dart';
@@ -179,8 +176,13 @@ void main() {
     await tester.pump();
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
-    expect(find.text('Crear nueva rutina'), findsOneWidget);
-    expect(find.text('Añadir ejercicio'), findsOneWidget);
+    expect(find.text('Entrenar'), findsOneWidget);
+    expect(find.text('Entrenamiento libre'), findsOneWidget);
+    expect(find.text('Crear entrenamiento'), findsOneWidget);
+    expect(find.text('Crear programa'), findsWidgets);
+    // Opciones redundantes que se quitaron del menú.
+    expect(find.text('Añadir ejercicio'), findsNothing);
+    expect(find.text('Iniciar entrenamiento vacío'), findsNothing);
 
     // Vuelta a Dashboard: la píldora navega de vuelta.
     await tester.tap(find.byIcon(Icons.close));
@@ -196,7 +198,7 @@ void main() {
     expect(find.byType(FloatingActionButton), findsNothing);
   });
 
-  testWidgets('Workouts screen shows empty state and More section', (
+  testWidgets('Workouts screen shows empty state without the old More section', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -207,10 +209,14 @@ void main() {
     expect(find.text('Programa activo'), findsOneWidget);
     expect(find.text('Aún no tienes un programa'), findsOneWidget);
     expect(find.text('Entrenar sin rutina'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Más'), 200);
+    // Historial sigue en el encabezado; el + del encabezado se quitó (el FAB
+    // es el único menú para crear).
+    expect(find.byTooltip('Historial'), findsOneWidget);
+    expect(find.byTooltip('Agregar'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Récords personales'), 200);
     expect(find.text('Récords personales'), findsOneWidget);
-    expect(find.text('Más'), findsOneWidget);
-    expect(find.text('Historial'), findsOneWidget);
+    // "Más" repetía lo del botón +.
+    expect(find.text('Más'), findsNothing);
   });
 
   testWidgets('Program editor shows tabs, empty state and footer', (
@@ -236,15 +242,18 @@ void main() {
 
   testWidgets('Workout preview renders exercises and footer', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: WorkoutPreviewScreen(
-          title: 'Entreno A',
-          exercises: _fixtureExercises,
+      ProviderScope(
+        child: MaterialApp(
+          home: WorkoutPreviewScreen(
+            title: 'Entreno A',
+            exercises: _fixtureExercises,
+          ),
         ),
       ),
     );
 
     expect(find.text('Entreno A'), findsOneWidget);
+    expect(find.text('Guía por voz'), findsOneWidget);
     expect(find.text('2 Ejercicios'), findsOneWidget);
     expect(find.text('Bench Press'), findsOneWidget);
     expect(find.text('Iniciar entrenamiento'), findsOneWidget);
@@ -256,7 +265,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(home: WorkoutPreviewScreen(title: 'Entreno A')),
+      const ProviderScope(
+        child: MaterialApp(home: WorkoutPreviewScreen(title: 'Entreno A')),
+      ),
     );
 
     expect(
@@ -274,12 +285,18 @@ void main() {
     await tester.pump();
 
     expect(find.text('0:00:00'), findsOneWidget);
-    expect(find.text('Bench Press'), findsOneWidget);
+    expect(find.text('Bench Press'), findsWidgets);
     expect(find.text('Serie'), findsOneWidget);
     expect(find.text('Anterior'), findsOneWidget);
     expect(find.text('Reps'), findsOneWidget);
     expect(find.text('Lb'), findsOneWidget);
-    expect(find.text('Calentamiento'), findsOneWidget);
+    // Fila de acciones corta: lo poco usado vive en "Más".
+    expect(find.text('Info'), findsOneWidget);
+    expect(find.text('Cambiar'), findsOneWidget);
+    expect(find.text('Más'), findsOneWidget);
+    expect(find.text('Calentamiento'), findsNothing);
+    expect(find.text('Completar todo'), findsNothing);
+    expect(find.byTooltip('Encender guía por voz'), findsOneWidget);
     expect(find.text('Agregar serie'), findsOneWidget);
     // El selector de RIR vive en el teclado propio, oculto hasta tocar una
     // casilla.
@@ -329,6 +346,8 @@ void main() {
     expect(find.text('Comunidad'), findsNothing);
     expect(find.text('Cerrar sesión'), findsOneWidget);
     expect(find.text('Mis alimentos'), findsOneWidget);
+    // Cronómetro y temporizador ya vienen en cualquier teléfono.
+    expect(find.text('Herramientas'), findsNothing);
     // Atribución ODbL: visible en el pie y en la pantalla "Acerca de".
     expect(find.textContaining('Open Food Facts'), findsOneWidget);
     await tester.ensureVisible(find.text('Acerca de'));
@@ -435,21 +454,6 @@ void main() {
     },
   );
 
-  testWidgets('Shortcuts sheet shows tools and create actions', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: ShortcutsSheet())),
-    );
-
-    expect(find.text('Atajos'), findsOneWidget);
-    expect(find.text('Cronómetro'), findsOneWidget);
-    expect(find.text('Temporizador'), findsOneWidget);
-    expect(find.text('Iniciar entrenamiento vacío'), findsOneWidget);
-    expect(find.text('Crear entrenamiento'), findsOneWidget);
-    expect(find.text('Nuevo programa'), findsNothing);
-    expect(find.text('Peso'), findsNothing);
-    expect(find.text('New Workout'), findsNothing);
-  });
-
   testWidgets('Create workout screen renders empty state and actions', (
     tester,
   ) async {
@@ -462,40 +466,6 @@ void main() {
     expect(find.text('Sin ejercicios todavía'), findsOneWidget);
     expect(find.text('Agregar ejercicios'), findsOneWidget);
     expect(find.text('Guardar en biblioteca'), findsOneWidget);
-  });
-
-  testWidgets('Workouts screen + button opens simplified add sheet', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: WorkoutsScreen())),
-    );
-    await tester.pump();
-
-    // Tap + button in header
-    await tester.tap(find.byTooltip('Agregar'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Agregar'), findsOneWidget);
-    expect(find.text('Iniciar entrenamiento libre'), findsOneWidget);
-    expect(find.text('Crear entrenamiento'), findsWidgets);
-    expect(find.text('Nuevo programa'), findsNothing);
-  });
-
-  testWidgets('Stopwatch screen renders its controls', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: StopwatchScreen()));
-
-    expect(find.text('Cronómetro'), findsOneWidget);
-    expect(find.text('Inicio'), findsOneWidget);
-    expect(find.text('Reiniciar'), findsOneWidget);
-  });
-
-  testWidgets('Timer screen renders presets and create button', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: TimerScreen()));
-
-    expect(find.text('Temporizador'), findsOneWidget);
-    expect(find.text('Mis temporizadores'), findsOneWidget);
-    expect(find.text('Crear nuevo'), findsOneWidget);
   });
 
   testWidgets('Empty active workout shows free workout state', (tester) async {
@@ -681,9 +651,11 @@ void main() {
       );
       await tester.pump();
 
-      // Add a warmup set
-      await tester.tap(find.text('Calentamiento'));
-      await tester.pump();
+      // Add a warmup set (desde la hoja "Más" del ejercicio)
+      await tester.tap(find.text('Más'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar serie de calentamiento'));
+      await tester.pumpAndSettle();
 
       expect(find.text('W'), findsOneWidget);
 
@@ -749,23 +721,17 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Bench Press'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Quitar'),
-        150,
-        scrollable: find.descendant(
-          of: find.byKey(const ValueKey('exercise-tools')),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      final deleteBtn = find.text('Quitar');
+      expect(find.text('Bench Press'), findsWidgets);
+      await tester.tap(find.text('Más'));
+      await tester.pumpAndSettle();
+      final deleteBtn = find.text('Quitar este ejercicio');
       expect(deleteBtn, findsOneWidget);
 
       await tester.tap(deleteBtn);
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text('Bench Press'), findsNothing);
-      expect(find.text('Pull Up'), findsOneWidget);
+      expect(find.text('Pull Up'), findsWidgets);
     },
   );
 

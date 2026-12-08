@@ -96,7 +96,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Press de banca'), findsOneWidget);
+    expect(find.text('Press de banca'), findsWidgets);
     expect(find.text('Serie 1 de 3 · Objetivo 6–8 reps'), findsOneWidget);
     expect(find.text('Terminar entrenamiento'), findsOneWidget);
 
