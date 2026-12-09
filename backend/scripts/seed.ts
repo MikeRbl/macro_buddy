@@ -3,6 +3,7 @@ import path from "path";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { loadEnv } from "../lib/loadEnv";
+import { passwordPolicyError } from "../lib/passwordPolicy";
 import { connectDB } from "../lib/db";
 import Exercise from "../models/Exercise";
 import User from "../models/User";
@@ -358,12 +359,26 @@ async function main(): Promise<void> {
     `Created ${inserted.length} test users (test1..test3 / ${TEST_PASSWORD})`
   );
 
+  // Cuenta del dueño. Contraseña: SEED_PASSWORD del .env (debe cumplir la
+  // política de contraseña segura) o el valor por defecto.
+  const ownerPassword = process.env.SEED_PASSWORD || "Macro2025Fit";
+  const ownerPasswordError = passwordPolicyError(ownerPassword, {
+    username: "BigMike",
+    email: "maicoalf77@gmail.com",
+  });
+  if (ownerPasswordError) throw new Error(`SEED_PASSWORD: ${ownerPasswordError}`);
   const bigMike = await User.create({
     username: "BigMike",
-    email: "bigmike@test.com",
-    password_hash: bcrypt.hashSync("123456789", 10),
+    full_name: "Miguel",
+    email: "maicoalf77@gmail.com",
+    email_verified: true,
+    password_hash: bcrypt.hashSync(ownerPassword, 10),
   });
-  console.log("Created user BigMike / 123456789");
+  console.log(
+    `Created user BigMike (maicoalf77@gmail.com) / ${
+      process.env.SEED_PASSWORD ? "SEED_PASSWORD del .env" : ownerPassword
+    }`
+  );
 
   // Resolve exercise ObjectIds for the program.
   const exerciseDocs = await Exercise.find({
