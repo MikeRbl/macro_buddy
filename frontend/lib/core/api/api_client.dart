@@ -104,8 +104,12 @@ class ApiClient {
     double? weight,
     double? height,
     String? gender,
+    required String acceptedLegalVersion,
+    required bool sensitiveDataConsent,
   }) {
     return _post('/api/auth/register', {
+      'accepted_legal_version': acceptedLegalVersion,
+      'sensitive_data_consent': sensitiveDataConsent,
       'full_name': fullName,
       'username': username,
       'email': email,
@@ -114,6 +118,31 @@ class ApiClient {
       'height': height,
       'gender': gender,
     });
+  }
+
+  /// Aviso de privacidad (`privacidad`) o Términos (`terminos`), públicos.
+  Future<Map<String, dynamic>> getLegalDoc(String slug) async {
+    http.Response res;
+    try {
+      res = await _client
+          .get(_uri('/api/legal/$slug'))
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw const ApiException(
+        'No se pudo conectar con el servidor. Verifica tu conexión.',
+      );
+    }
+    if (res.statusCode != 200) {
+      throw ApiException(
+        'Error (${res.statusCode})',
+        statusCode: res.statusCode,
+      );
+    }
+    try {
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw const ApiException('Respuesta inválida del servidor.');
+    }
   }
 
   Future<Map<String, dynamic>> login({

@@ -135,6 +135,10 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         <button className="btn primary" type="submit" disabled={busy}>
           Entrar
         </button>
+        <p className="muted" style={{ fontSize: 13, textAlign: "center" }}>
+          <Link href="/terminos">Términos y condiciones</Link> ·{" "}
+          <Link href="/privacidad">Aviso de privacidad</Link>
+        </p>
       </form>
     </main>
   );
@@ -283,6 +287,9 @@ export function WebShell({ children }: { children: ReactNode }) {
             Salir
           </button>
         </div>
+        <p className="muted" style={{ fontSize: 12, textAlign: "center", marginTop: 12 }}>
+          <Link href="/terminos">Términos</Link> · <Link href="/privacidad">Privacidad</Link>
+        </p>
       </nav>
       <main className="pro-main">
         {inProArea && !isPro ? (
