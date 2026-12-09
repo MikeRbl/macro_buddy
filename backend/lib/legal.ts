@@ -16,10 +16,10 @@ export const LEGAL_VERSION = "2026-12-08";
 export const DRAFT = true;
 
 export const RESPONSIBLE = {
-  name: "[NOMBRE O RAZÓN SOCIAL DEL RESPONSABLE]",
-  address: "[DOMICILIO COMPLETO: calle, número, colonia, municipio, estado, C.P.]",
-  email: "[CORREO DE CONTACTO DE PRIVACIDAD]",
-  jurisdiction: "[CIUDAD Y ESTADO]",
+  name: "MacroBuddy App Inc.",
+  address: "La Loma 6A, Santa Teresita de Don Diego, C.P. 37897, San Miguel de Allende, Guanajuato, México",
+  email: "legal@macrobuddyapp.com",
+  jurisdiction: "San Miguel de Allende, Guanajuato",
 };
 
 export type LegalBlock = string | { list: string[] };
