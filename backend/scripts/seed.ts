@@ -302,6 +302,10 @@ async function main(): Promise<void> {
   await runPool(mediaItems, DOWNLOAD_CONCURRENCY);
   console.log(`Media assets ready in ${assetsDir}`);
 
+  // `npm run assets`: solo descarga los GIF/miniaturas a public/assets
+  // (lo usa el build del hosting, que no guarda archivos entre deploys).
+  if (process.argv.includes("--assets-only")) return;
+
   console.log("Connecting to MongoDB...");
   await connectDB();
 

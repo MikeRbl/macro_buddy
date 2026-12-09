@@ -130,6 +130,8 @@ class AuthController extends Notifier<AuthState> {
     double? height,
     double? bodyFat,
     String? gender,
+    required String acceptedLegalVersion,
+    required bool sensitiveDataConsent,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -144,6 +146,8 @@ class AuthController extends Notifier<AuthState> {
             height: height,
             bodyFat: bodyFat,
             gender: gender,
+            acceptedLegalVersion: acceptedLegalVersion,
+            sensitiveDataConsent: sensitiveDataConsent,
           );
       final user = await _persistSession(res);
       state = AuthState(user: user, token: _token, initialized: true);

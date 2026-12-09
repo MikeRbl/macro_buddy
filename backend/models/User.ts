@@ -59,6 +59,19 @@ const userSchema = new mongoose.Schema(
     // el usuario ya no puede cambiarlo.
     is_guided_mode: { type: Boolean, default: false },
     role: { type: String, enum: ["user", "professional"], default: "user" },
+    // Aceptación del Aviso de privacidad y Términos (lib/legal.ts) y
+    // consentimiento expreso para datos sensibles de salud (LFPDPPP).
+    legal_acceptance: {
+      type: new mongoose.Schema(
+        {
+          version: { type: String, required: true },
+          terms_accepted_at: { type: Date, required: true },
+          privacy_accepted_at: { type: Date, required: true },
+          sensitive_data_consent_at: { type: Date, required: true },
+        },
+        { _id: false }
+      ),
+    },
     // Solo si role = professional.
     professional_profile: {
       type: new mongoose.Schema(

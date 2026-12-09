@@ -220,6 +220,10 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
           Entrar
         </button>
         <GoogleButton onCredential={(idToken) => finish("/api/auth/google", { idToken })} />
+        <p className="muted" style={{ fontSize: 13, textAlign: "center" }}>
+          <Link href="/terminos">Términos y condiciones</Link> ·{" "}
+          <Link href="/privacidad">Aviso de privacidad</Link>
+        </p>
       </form>
     </main>
   );
@@ -317,6 +321,15 @@ const USER_NAV = [
       </>
     ),
   },
+  {
+    href: "/programas",
+    label: "Mis programas",
+    icon: (
+      <>
+        <path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11" />
+      </>
+    ),
+  },
 ];
 
 // Solo para cuentas validadas como profesional.
@@ -344,7 +357,21 @@ const PRO_NAV = [
       </>
     ),
   },
+  {
+    href: "/pro/credenciales",
+    label: "Mis credenciales",
+    icon: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <circle cx="9" cy="11" r="2.2" />
+        <path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h4M14.5 13.5h3" />
+      </>
+    ),
+  },
 ];
+
+/** `/pro` y sus subrutas (no `/programas`). */
+const isProPath = (path: string) => path === "/pro" || path.startsWith("/pro/");
 
 export function WebShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -414,7 +441,7 @@ export function WebShell({ children }: { children: ReactNode }) {
 
   const isPro = session.specialty != null;
   const nav = isPro ? [...USER_NAV, ...PRO_NAV] : USER_NAV;
-  const inProArea = pathname.startsWith("/pro");
+  const inProArea = isProPath(pathname);
 
   return (
     <SessionContext.Provider value={{ session, api, logout }}>
@@ -426,7 +453,7 @@ export function WebShell({ children }: { children: ReactNode }) {
               key={item.href}
               href={item.href}
               aria-current={pathname === item.href || (item.href === "/pro" && pathname.startsWith("/pro/paciente")) ? "page" : undefined}
-              className={item.href.startsWith("/pro") ? "is-pro" : undefined}
+              className={isProPath(item.href) ? "is-pro" : undefined}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                 {item.icon}
@@ -447,6 +474,9 @@ export function WebShell({ children }: { children: ReactNode }) {
             Salir
           </button>
         </div>
+        <p className="muted" style={{ fontSize: 12, textAlign: "center", marginTop: 12 }}>
+          <Link href="/terminos">Términos</Link> · <Link href="/privacidad">Privacidad</Link>
+        </p>
       </nav>
       <main className="pro-main">
         {inProArea && !isPro ? (
