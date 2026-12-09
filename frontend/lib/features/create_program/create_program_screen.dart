@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/workout_plan.dart';
-import '../../core/widgets/exercise_thumbnail.dart';
 import '../../theme/app_theme.dart';
 import '../workouts/workouts_provider.dart';
 import 'add_exercises_sheet.dart';
@@ -955,7 +954,6 @@ class _ExerciseConfigCardState extends State<_ExerciseConfigCard> {
       child: Column(
         children: [
           ListTile(
-            leading: ExerciseThumbnail(url: exercise.thumbnailUrl, size: 52),
             title: Text(
               exercise.name,
               maxLines: 1,

@@ -20,6 +20,8 @@ class AuthUser {
     required this.id,
     required this.username,
     required this.email,
+    this.emailVerified = true,
+    this.hasPassword = true,
     this.fullName,
     this.weight,
     this.height,
@@ -37,6 +39,12 @@ class AuthUser {
   final String id;
   final String username;
   final String email;
+
+  /// `false` hasta que el usuario escriba el código que llegó a su correo.
+  final bool emailVerified;
+
+  /// `false` en cuentas creadas con Google (sin contraseña propia).
+  final bool hasPassword;
   final String? fullName;
   final double? weight;
   final double? height;
@@ -63,6 +71,8 @@ class AuthUser {
       id: json['id'] as String,
       username: json['username'] as String,
       email: json['email'] as String,
+      emailVerified: json['emailVerified'] as bool? ?? true,
+      hasPassword: json['hasPassword'] as bool? ?? true,
       fullName: json['fullName'] as String?,
       weight: (json['weight'] as num?)?.toDouble(),
       height: (json['height'] as num?)?.toDouble(),
@@ -86,6 +96,8 @@ class AuthUser {
       'id': id,
       'username': username,
       'email': email,
+      'emailVerified': emailVerified,
+      'hasPassword': hasPassword,
       'fullName': fullName,
       'weight': weight,
       'height': height,

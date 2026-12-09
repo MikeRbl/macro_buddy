@@ -17,7 +17,6 @@ import '../workout/workout_models.dart';
 import '../workout/workout_preview_screen.dart';
 import '../workout/workout_ui.dart';
 import 'coach_notice.dart';
-import 'create_workout_screen.dart';
 import 'workout_history_screen.dart';
 import 'workouts_provider.dart';
 
@@ -84,43 +83,6 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
 
   bool _hasWorkoutOn(DateTime day) =>
       _trainedDays.contains(DateTime(day.year, day.month, day.day));
-
-  void _openAddSheet() {
-    final c = ThemeColors.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: c.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return _AddSheet(
-          onStartEmptyWorkout: () {
-            Navigator.of(sheetContext).pop();
-            _openFreeWorkout();
-          },
-          onCreateWorkout: () {
-            Navigator.of(sheetContext).pop();
-            _openCreateWorkout();
-          },
-          onCreateProgram: () {
-            Navigator.of(sheetContext).pop();
-            _openProgramEditor();
-          },
-        );
-      },
-    );
-  }
-
-  Future<void> _openCreateWorkout() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const CreateWorkoutScreen(),
-      ),
-    );
-    _loadTrainedDays();
-  }
 
   Future<void> _openFreeWorkout() async {
     await Navigator.of(context).push(
@@ -352,12 +314,6 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
                       tooltip: 'Historial',
                       onTap: _openHistory,
                     ),
-                    const SizedBox(width: 8),
-                    _RoundIconButton(
-                      icon: Icons.add,
-                      tooltip: 'Agregar',
-                      onTap: _openAddSheet,
-                    ),
                   ],
                 ),
               ),
@@ -449,25 +405,6 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
             ],
             const SizedBox(height: 24),
             const _PersonalRecordsCard(),
-            const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Más',
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _MoreActions(
-              onEmptyWorkout: _openFreeWorkout,
-              onCreateWorkout: _openCreateWorkout,
-              onCreateProgram: _openProgramEditor,
-              onHistory: _openHistory,
-            ),
             // Zona inferior para no quedar oculto bajo el navbar ni el FAB.
             const SizedBox(height: 170),
           ],
@@ -1310,151 +1247,6 @@ class _PersonalRecordsCard extends ConsumerWidget {
                     ],
                   ),
                 ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MoreActions extends StatelessWidget {
-  const _MoreActions({
-    required this.onEmptyWorkout,
-    required this.onCreateWorkout,
-    required this.onCreateProgram,
-    required this.onHistory,
-  });
-
-  final VoidCallback onEmptyWorkout;
-  final VoidCallback onCreateWorkout;
-  final VoidCallback onCreateProgram;
-  final VoidCallback onHistory;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ThemeColors.of(context);
-    Widget tile(IconData icon, String title, String subtitle, VoidCallback onTap) {
-      return ListTile(
-        leading: Icon(icon, color: c.textPrimary),
-        title: Text(
-          title,
-          style: TextStyle(color: c.textPrimary, fontSize: 15),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(color: c.textSecondary, fontSize: 12),
-        ),
-        trailing: Icon(Icons.chevron_right, color: c.textSecondary),
-        onTap: onTap,
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      child: Material(
-        color: c.card,
-        borderRadius: BorderRadius.circular(AppColors.radiusCard),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            tile(
-              Icons.play_arrow_rounded,
-              'Entrenamiento libre',
-              'Empieza ahora y agrega ejercicios sobre la marcha',
-              onEmptyWorkout,
-            ),
-            Divider(height: 1, color: c.input),
-            tile(
-              Icons.add_box_outlined,
-              'Crear entrenamiento',
-              'Agrega una rutina a tu programa activo',
-              onCreateWorkout,
-            ),
-            Divider(height: 1, color: c.input),
-            tile(
-              Icons.rocket_launch_outlined,
-              'Crear programa',
-              'Arma un plan nuevo desde cero y elige cuántos ciclos dura',
-              onCreateProgram,
-            ),
-            Divider(height: 1, color: c.input),
-            tile(
-              Icons.receipt_long,
-              'Historial',
-              'Revisa tus sesiones anteriores',
-              onHistory,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AddSheet extends StatelessWidget {
-  const _AddSheet({
-    required this.onStartEmptyWorkout,
-    required this.onCreateWorkout,
-    required this.onCreateProgram,
-  });
-
-  final VoidCallback onStartEmptyWorkout;
-  final VoidCallback onCreateWorkout;
-  final VoidCallback onCreateProgram;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ThemeColors.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(Icons.close, color: c.textPrimary),
-                ),
-                Text(
-                  'Agregar',
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: 48),
-              ],
-            ),
-            Divider(height: 1, color: c.input),
-            const SizedBox(height: 8),
-            ListTile(
-              leading: Icon(Icons.play_arrow, color: c.textPrimary),
-              title: Text(
-                'Iniciar entrenamiento libre',
-                style: TextStyle(color: c.textPrimary, fontSize: 16),
-              ),
-              onTap: onStartEmptyWorkout,
-            ),
-            ListTile(
-              leading: Icon(Icons.fitness_center, color: c.textPrimary),
-              title: Text(
-                'Crear entrenamiento',
-                style: TextStyle(color: c.textPrimary, fontSize: 16),
-              ),
-              onTap: onCreateWorkout,
-            ),
-            ListTile(
-              leading: Icon(Icons.rocket_launch_outlined, color: c.textPrimary),
-              title: Text(
-                'Crear programa',
-                style: TextStyle(color: c.textPrimary, fontSize: 16),
-              ),
-              onTap: onCreateProgram,
-            ),
           ],
         ),
       ),

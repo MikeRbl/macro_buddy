@@ -231,7 +231,8 @@ const sectionGuides = <AppSection, SectionGuide>{
         title: 'Empezar siguiente',
         body:
             'El botón grande abre el siguiente entrenamiento pendiente. Ahí '
-            'ves los músculos, las series y el tiempo estimado.',
+            'ves los músculos, las series y el tiempo estimado. Activa '
+            '"Guía por voz" y la app te dirá cada serie y el descanso.',
       ),
       OnboardingStep(
         icon: Icons.edit_note,
@@ -278,12 +279,12 @@ const sectionGuides = <AppSection, SectionGuide>{
             'los cambia.',
       ),
       OnboardingStep(
-        icon: Icons.timer_outlined,
+        icon: Icons.restaurant_outlined,
         accent: AppColors.secondaryCyan,
-        title: 'Herramientas y alimentos',
+        title: 'Mis alimentos',
         body:
-            'En Herramientas tienes cronómetro y temporizador. En Mis '
-            'alimentos guardas los que registras seguido.',
+            'En Mis alimentos están los productos que registraste a mano, '
+            'para usarlos otra vez sin capturarlos de nuevo.',
       ),
       OnboardingStep(
         icon: Icons.school_outlined,

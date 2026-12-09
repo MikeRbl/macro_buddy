@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/exercises_provider.dart';
 import '../../core/models/exercise.dart';
-import '../../core/widgets/exercise_thumbnail.dart';
 import '../../theme/app_theme.dart';
 
 Future<Exercise?> showAddExercisesSheet(BuildContext context) {
@@ -384,7 +383,6 @@ class _ExerciseItem extends StatelessWidget {
     final c = ThemeColors.of(context);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: ExerciseThumbnail(url: exercise.thumbnailUrl, size: 44),
       title: Text(
         exercise.name,
         maxLines: 1,

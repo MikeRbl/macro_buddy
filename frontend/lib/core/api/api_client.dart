@@ -103,6 +103,7 @@ class ApiClient {
     required String password,
     double? weight,
     double? height,
+    double? bodyFat,
     String? gender,
     required String acceptedLegalVersion,
     required bool sensitiveDataConsent,
@@ -116,8 +117,38 @@ class ApiClient {
       'password': password,
       'weight': weight,
       'height': height,
+      'body_fat': bodyFat,
       'gender': gender,
     });
+  }
+
+  /// Inicia sesión (o crea la cuenta) con el ID token de Google.
+  Future<Map<String, dynamic>> loginWithGoogle({required String idToken}) {
+    return _post('/api/auth/google', {'idToken': idToken});
+  }
+
+  Future<Map<String, dynamic>> verifyEmail({
+    required String token,
+    required String code,
+  }) {
+    return _post('/api/auth/verify-email', {'code': code}, token: token);
+  }
+
+  Future<Map<String, dynamic>> resendVerification({required String token}) {
+    return _post('/api/auth/resend-verification', {}, token: token);
+  }
+
+  /// Config pública del backend (ID de cliente de Google). `{}` si falla.
+  Future<Map<String, dynamic>> authConfig() async {
+    try {
+      final res = await _client
+          .get(_uri('/api/auth/config'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return const {};
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      return const {};
+    }
   }
 
   /// Aviso de privacidad (`privacidad`) o Términos (`terminos`), públicos.

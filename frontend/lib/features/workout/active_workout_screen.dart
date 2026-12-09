@@ -8,7 +8,6 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/workout_session.dart';
 import '../../core/utils/sound_util.dart';
-import '../../core/widgets/exercise_thumbnail.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import '../community/community_provider.dart';
@@ -16,6 +15,7 @@ import '../create_program/add_exercises_sheet.dart';
 import '../dashboard/dashboard_provider.dart';
 import '../workouts/workouts_provider.dart';
 import 'exercise_info_sheet.dart';
+import 'voice_guide.dart';
 import 'workout_models.dart';
 import 'workout_ui.dart';
 
@@ -62,7 +62,15 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   Timer? _ticker;
   Timer? _restTimer;
   int _restSeconds = 0;
+
+  /// Duración con la que arrancó el descanso actual (para el aviso de 10 s).
+  int _restTotal = 0;
   String _sessionNote = '';
+
+  /// Guía por voz (TTS del teléfono). Se enciende con el botón 🔊 de la
+  /// barra superior o desde la vista previa del entrenamiento.
+  final VoiceGuide _voice = VoiceGuide();
+  bool get _voiceOn => ref.read(voiceGuideEnabledProvider);
   bool _saving = false;
   List<WorkoutSession> _history = [];
 
@@ -96,14 +104,23 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       if (mounted) setState(() {});
     });
     _loadHistory();
+    // Lee la preferencia guardada antes de decidir si saluda.
+    ref.read(voiceGuideEnabledProvider.notifier).loaded.then((_) {
+      if (!mounted || !_voiceOn) return;
+      _speak(
+        '${VoiceLines.start(widget.workoutName)} '
+        '${_exercises.isEmpty ? VoiceLines.empty : _currentSetLine()}',
+      );
+    });
   }
 
   Future<void> _loadHistory() async {
     final token = ref.read(authControllerProvider).token;
     if (token == null) return;
     try {
-      final items =
-          await ref.read(apiClientProvider).fetchUserWorkouts(token: token);
+      final items = await ref
+          .read(apiClientProvider)
+          .fetchUserWorkouts(token: token);
       final sessions = items
           .map((e) => WorkoutSession.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -116,6 +133,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     _ticker?.cancel();
     _restTimer?.cancel();
     _stopwatch.stop();
+    _voice.dispose();
     _communityController?.updatePresence('online');
     try {
       WakelockPlus.disable();
@@ -128,28 +146,136 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     return '${d.inHours}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
   }
 
-  void _startRestFrom(int seconds) {
+  void _startRestFrom(int seconds, {bool fresh = false}) {
     _restTimer?.cancel();
     _restSeconds = seconds;
+    if (fresh || seconds > _restTotal) _restTotal = seconds;
     if (seconds <= 0) return;
     _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       setState(() {
         _restSeconds--;
+        if (_restSeconds == 10 && _restTotal > 20 && _voiceOn) {
+          _speak(VoiceLines.tenSeconds);
+        }
         if (_restSeconds <= 0) {
           timer.cancel();
           SoundUtil.playBeep();
+          _announceCurrent();
         }
       });
     });
   }
 
-  void _startRest() => _startRestFrom(_restDuration);
+  void _startRest() => _startRestFrom(_restDuration, fresh: true);
 
+  /// Termina el descanso antes de tiempo ("Saltar" o tocar el reloj).
   void _cancelRest() {
+    final wasResting = _restSeconds > 0;
     _restTimer?.cancel();
     _restTimer = null;
     if (mounted) setState(() => _restSeconds = 0);
+    if (wasResting) _announceCurrent();
+  }
+
+  // --- Guía por voz -------------------------------------------------------
+
+  void _speak(String text) {
+    if (_voiceOn) unawaited(_voice.say(text));
+  }
+
+  /// Frase de la siguiente serie pendiente del ejercicio actual, o '' si ya
+  /// no le quedan.
+  String _currentSetLine() {
+    final current = _current;
+    if (current == null) return '';
+    final rows = _rows[_currentIndex];
+    final pending = rows.indexWhere((r) => !r.done);
+    if (pending == -1) return '';
+    final row = rows[pending];
+    final working = rows.where((r) => !r.warmup).toList();
+    final setNumber = row.warmup ? 0 : working.indexOf(row) + 1;
+    final typed = double.tryParse(row.weight.trim());
+    final weight = current.isBodyweight
+        ? null
+        : typed ?? current.suggestedNext?.weight;
+    return VoiceLines.set(
+      exercise: current.name,
+      setNumber: setNumber,
+      totalSets: working.length,
+      warmup: row.warmup,
+      weight: weight,
+      reps: VoiceLines.reps(
+        minReps: current.minReps,
+        maxReps: current.maxReps,
+        target: current.suggestedNext?.reps,
+      ),
+      intro: rows.every((r) => !r.done),
+      firstExercise: _currentIndex == 0,
+    );
+  }
+
+  /// Dice la serie que toca ahora (o que ya se terminó todo).
+  void _announceCurrent() {
+    if (!_voiceOn || !mounted) return;
+    if (_exercises.isEmpty) {
+      _speak(VoiceLines.empty);
+      return;
+    }
+    if (_rows.expand((r) => r).every((r) => r.done)) {
+      _speak(VoiceLines.allDone);
+      return;
+    }
+    final line = _currentSetLine();
+    _speak(line.isEmpty ? VoiceLines.exerciseDone : line);
+  }
+
+  /// Después de completar una o varias series: descanso o siguiente serie.
+  void _speakAfterSet({required int fromExercise}) {
+    if (!_voiceOn) return;
+    if (_rows.expand((r) => r).every((r) => r.done)) {
+      _speak(VoiceLines.allDone);
+      return;
+    }
+    final finishedExercise = _rows[fromExercise].every((r) => r.done);
+    final prefix = finishedExercise ? '${VoiceLines.exerciseDone} ' : '';
+    if (_restSeconds > 0) {
+      final next = finishedExercise && _currentIndex != fromExercise
+          ? _current?.name
+          : null;
+      _speak('$prefix${VoiceLines.rest(_restSeconds, nextExercise: next)}');
+    } else {
+      final line = _currentSetLine();
+      _speak(line.isEmpty ? VoiceLines.exerciseDone : '$prefix$line');
+    }
+  }
+
+  Future<void> _toggleVoice() async {
+    final on = !_voiceOn;
+    await ref.read(voiceGuideEnabledProvider.notifier).set(on);
+    if (!mounted) return;
+    if (on) {
+      if (_restSeconds > 0) {
+        _speak(VoiceLines.rest(_restSeconds));
+      } else {
+        _announceCurrent();
+      }
+    } else {
+      unawaited(_voice.stop());
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          on
+              ? 'Guía por voz activada: te diré cada serie y el descanso.'
+              : 'Guía por voz desactivada.',
+        ),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _adjustRest(int delta) {
@@ -182,10 +308,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         ),
         title: Text(
           'Tienes series incompletas',
-          style: TextStyle(
-            color: c.textPrimary,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.bold),
         ),
         content: Text(
           'Hay series sin marcar como completadas.',
@@ -263,7 +386,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     }
 
     try {
-      final res = await ref.read(apiClientProvider).createUserWorkout(
+      final res = await ref
+          .read(apiClientProvider)
+          .createUserWorkout(
             token: token,
             duration: _stopwatch.elapsed.inSeconds,
             note: _sessionNote.isEmpty ? null : _sessionNote,
@@ -273,7 +398,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       workoutId = res['id'] as String?;
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
       Navigator.of(context).popUntil((route) => route.isFirst);
       if (mounted) setState(() => _saving = false);
       return;
@@ -292,16 +419,18 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     if (planId != null) {
       await ref.read(workoutProvider.notifier).markDone(planId);
     }
-    ref.read(communityProvider.notifier).postWorkout(
+    ref
+        .read(communityProvider.notifier)
+        .postWorkout(
           widget.workoutName ?? 'Entrenamiento libre',
           workoutId: workoutId,
           note: _sessionNote.isEmpty ? null : _sessionNote,
         );
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Entrenamiento guardado')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Entrenamiento guardado')));
     Navigator.of(context).popUntil((route) => route.isFirst);
     if (mounted) setState(() => _saving = false);
   }
@@ -439,7 +568,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     List<WorkoutSessionSet> previous,
   ) {
     final row = rows[index];
-    final ordinal = rows.take(index).where((r) => r.warmup == row.warmup).length;
+    final ordinal = rows
+        .take(index)
+        .where((r) => r.warmup == row.warmup)
+        .length;
     final same = previous.where((s) => s.isWarmup == row.warmup).toList();
     return ordinal < same.length ? same[ordinal] : null;
   }
@@ -477,7 +609,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            bodyweight ? 'Ingresa las repeticiones' : 'Ingresa peso y repeticiones',
+            bodyweight
+                ? 'Ingresa las repeticiones'
+                : 'Ingresa peso y repeticiones',
           ),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
@@ -489,6 +623,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       return false;
     }
     HapticFeedback.lightImpact();
+    final exerciseIndex = _currentIndex;
     setState(() {
       row.done = true;
       if (!row.warmup) _startRest();
@@ -497,6 +632,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         _currentIndex < _exercises.length - 1) {
       _goTo(_currentIndex + 1);
     }
+    _speakAfterSet(fromExercise: exerciseIndex);
     return true;
   }
 
@@ -596,10 +732,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       return;
     }
     if (sel.row + 1 < rows.length) {
-      _select(
-        sel.row + 1,
-        current.isBodyweight ? _Field.reps : _Field.weight,
-      );
+      _select(sel.row + 1, current.isBodyweight ? _Field.reps : _Field.weight);
     } else {
       setState(() => _sel = null);
     }
@@ -619,7 +752,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       final ok = _onSetChecked(row, current.isBodyweight, prev);
       if (!ok) return;
     }
-    if (_currentIndex != exerciseIndex) return; // ya pasó al siguiente ejercicio
+    if (_currentIndex != exerciseIndex)
+      return; // ya pasó al siguiente ejercicio
     final next = rows.indexWhere((r) => !r.done);
     if (next == -1) {
       setState(() => _sel = null);
@@ -662,6 +796,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   void _completeExercise() {
     final rows = _rows[_currentIndex];
     if (rows.every((r) => r.done)) return;
+    final exerciseIndex = _currentIndex;
     setState(() {
       for (final row in rows) {
         row.done = true;
@@ -672,12 +807,74 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         _currentIndex < _exercises.length - 1) {
       _goTo(_currentIndex + 1);
     }
+    _speakAfterSet(fromExercise: exerciseIndex);
+  }
+
+  /// Acciones poco usadas del ejercicio, juntas en una hoja para que la
+  /// fila de botones quede corta.
+  void _showExerciseMore(bool guided) {
+    final c = ThemeColors.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        Widget tile(
+          IconData icon,
+          String title,
+          VoidCallback onTap, {
+          Color? color,
+        }) {
+          return ListTile(
+            leading: Icon(icon, color: color ?? c.textPrimary),
+            title: Text(
+              title,
+              style: TextStyle(color: color ?? c.textPrimary, fontSize: 16),
+            ),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              onTap();
+            },
+          );
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              tile(
+                Icons.local_fire_department_outlined,
+                'Agregar serie de calentamiento',
+                _addWarmupSet,
+              ),
+              if (!guided)
+                tile(
+                  Icons.track_changes,
+                  'Cambiar series y repeticiones',
+                  _showTargets,
+                ),
+              tile(Icons.done_all, 'Marcar todo como hecho', _completeExercise),
+              tile(
+                Icons.delete_outline,
+                'Quitar este ejercicio',
+                _removeCurrentExercise,
+                color: AppColors.danger,
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final c = ThemeColors.of(context);
     final guided = ref.watch(isGuidedModeProvider);
+    final voiceOn = ref.watch(voiceGuideEnabledProvider);
     final current = _current;
     final restText = _restSeconds > 0
         ? '${_restSeconds ~/ 60}:${(_restSeconds % 60).toString().padLeft(2, '0')}'
@@ -736,14 +933,13 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             ),
           ),
           const SizedBox(width: 4),
-          TextButton(
-            onPressed: _saving ? null : _finishWorkout,
-            child: const Text(
-              'Terminar',
-              style: TextStyle(
-                color: AppColors.secondaryCyan,
-                fontWeight: FontWeight.w700,
-              ),
+          IconButton(
+            key: const ValueKey('voice-toggle'),
+            tooltip: voiceOn ? 'Apagar guía por voz' : 'Encender guía por voz',
+            onPressed: _toggleVoice,
+            icon: Icon(
+              voiceOn ? Icons.record_voice_over : Icons.voice_over_off,
+              color: voiceOn ? AppColors.secondaryCyan : c.textSecondary,
             ),
           ),
           const SizedBox(width: 4),
@@ -777,54 +973,35 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                 style: TextStyle(color: c.textSecondary, fontSize: 14),
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                height: 38,
-                child: ListView(
-                  key: const ValueKey('exercise-tools'),
-                  scrollDirection: Axis.horizontal,
-                  children: [
+              Wrap(
+                key: const ValueKey('exercise-tools'),
+                runSpacing: 8,
+                children: [
+                  _ToolChip(
+                    icon: Icons.info_outline,
+                    label: 'Info',
+                    onTap: _showInfo,
+                  ),
+                  // En modo guiado el profesional fija la rutina: fuera
+                  // los chips que la modifican.
+                  if (!guided) ...[
                     _ToolChip(
-                      icon: Icons.info_outline,
-                      label: 'Info',
-                      onTap: _showInfo,
+                      icon: Icons.swap_horiz,
+                      label: 'Cambiar',
+                      onTap: _showSwap,
                     ),
                     _ToolChip(
-                      icon: Icons.local_fire_department_outlined,
-                      label: 'Calentamiento',
-                      onTap: _addWarmupSet,
-                    ),
-                    // En modo guiado el profesional fija la rutina: fuera
-                    // los chips que la modifican.
-                    if (!guided) ...[
-                      _ToolChip(
-                        icon: Icons.track_changes,
-                        label: 'Objetivos',
-                        onTap: _showTargets,
-                      ),
-                      _ToolChip(
-                        icon: Icons.swap_horiz,
-                        label: 'Cambiar',
-                        onTap: _showSwap,
-                      ),
-                      _ToolChip(
-                        icon: Icons.add,
-                        label: 'Agregar ejercicio',
-                        onTap: _addExercise,
-                      ),
-                    ],
-                    _ToolChip(
-                      icon: Icons.done_all,
-                      label: 'Completar todo',
-                      onTap: _completeExercise,
-                    ),
-                    _ToolChip(
-                      icon: Icons.delete_outline,
-                      label: 'Quitar',
-                      color: AppColors.danger,
-                      onTap: _removeCurrentExercise,
+                      icon: Icons.add,
+                      label: 'Ejercicio',
+                      onTap: _addExercise,
                     ),
                   ],
-                ),
+                  _ToolChip(
+                    icon: Icons.more_horiz,
+                    label: 'Más',
+                    onTap: () => _showExerciseMore(guided),
+                  ),
+                ],
               ),
               if (_restSeconds > 0) ...[
                 const SizedBox(height: 12),
@@ -948,59 +1125,74 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       _sel = null;
       _rowKeys.clear();
     });
+    _announceCurrent();
   }
 
+  /// Ejercicios de la sesión como pastillas con su nombre (sin imágenes):
+  /// el actual resaltado y los terminados con ✓.
   Widget _buildCarousel() {
     final c = ThemeColors.of(context);
+    if (_exercises.isEmpty) return const SizedBox.shrink();
     return SizedBox(
-      height: 80,
+      height: 40,
       child: ListView.builder(
+        key: const ValueKey('exercise-strip'),
         scrollDirection: Axis.horizontal,
         itemCount: _exercises.length,
         itemBuilder: (context, index) {
           final selected = index == _currentIndex;
           final rows = _rows[index];
           final complete = rows.isNotEmpty && rows.every((r) => r.done);
-          final borderColor = complete
-              ? AppColors.accentTeal
-              : (selected ? c.textPrimary : Colors.transparent);
-          return GestureDetector(
-            onTap: () => _goTo(index),
-            child: Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Opacity(
-                opacity: selected ? 1 : 0.4,
-                child: Stack(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: borderColor, width: 2.5),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: ExerciseThumbnail(
-                        url: _exercises[index].thumbnailUrl,
-                        size: 60,
-                      ),
-                    ),
-                    if (complete)
-                      Positioned(
-                        top: 2,
-                        right: 2,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            color: AppColors.accentTeal,
-                            shape: BoxShape.circle,
+          final fg = selected ? AppColors.inkOnAccent : c.textPrimary;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Material(
+              color: selected ? AppColors.secondaryCyan : c.input,
+              borderRadius: BorderRadius.circular(99),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(99),
+                onTap: () {
+                  if (index == _currentIndex) return;
+                  _goTo(index);
+                  _announceCurrent();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      if (complete) ...[
+                        Icon(
+                          Icons.check_circle,
+                          size: 16,
+                          color: selected ? fg : AppColors.accentTeal,
+                        ),
+                        const SizedBox(width: 6),
+                      ] else ...[
+                        Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            color: fg.withValues(alpha: 0.7),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
                           ),
-                          child: Icon(
-                            Icons.check,
-                            color: c.textPrimary,
-                            size: 11,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: Text(
+                          _exercises[index].name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: fg,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1077,6 +1269,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       _sel = null;
       _rows[_currentIndex] = List.generate(updated.sets, (_) => _SetRow());
     });
+    _announceCurrent();
   }
 
   String _fmtWeight(double v) =>
@@ -1092,7 +1285,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   ) {
     final s = current.suggestedNext;
     final pp = current.previousPerformance;
-    final valid = s != null &&
+    final valid =
+        s != null &&
         (bodyweight ? s.reps != null : (s.reps != null && s.weight != null));
     if (!valid) return const SizedBox.shrink();
 
@@ -1102,8 +1296,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     final previous = pp == null
         ? null
         : bodyweight
-            ? '${pp.reps ?? '—'} reps'
-            : '${pp.weight == null ? '—' : _fmtWeight(pp.weight!)} lb × ${pp.reps ?? '—'}';
+        ? '${pp.reps ?? '—'} reps'
+        : '${pp.weight == null ? '—' : _fmtWeight(pp.weight!)} lb × ${pp.reps ?? '—'}';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -1169,7 +1363,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     if (current == null || s == null) return;
     final rows = _rows[_currentIndex];
     for (final row in rows) {
-      if (row.done || row.reps.trim().isNotEmpty ||
+      if (row.done ||
+          row.reps.trim().isNotEmpty ||
           (!current.isBodyweight && row.weight.trim().isNotEmpty)) {
         continue;
       }
@@ -1467,11 +1662,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             ),
           ),
           if (rir != null)
-            Positioned(
-              right: -6,
-              bottom: -6,
-              child: RirBadge(rir, size: 20),
-            ),
+            Positioned(right: -6, bottom: -6, child: RirBadge(rir, size: 20)),
         ],
       ),
     );
@@ -1496,18 +1687,16 @@ class _ToolChip extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.color,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final c = ThemeColors.of(context);
-    final fg = color ?? c.textPrimary;
+    final fg = c.textPrimary;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Material(
@@ -1518,19 +1707,23 @@ class _ToolChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(99),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                Icon(icon, size: 16, color: fg),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+            child: SizedBox(
+              height: 38,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1589,7 +1782,8 @@ class _NumericKeypad extends StatelessWidget {
               child: SizedBox(
                 height: 50,
                 child: Center(
-                  child: child ??
+                  child:
+                      child ??
                       Text(
                         label,
                         style: TextStyle(
@@ -1681,36 +1875,44 @@ class _NumericKeypad extends StatelessWidget {
                     flex: 3,
                     child: Column(
                       children: [
-                        Row(children: [
-                          key('1', onTap: () => onKey('1')),
-                          key('2', onTap: () => onKey('2')),
-                          key('3', onTap: () => onKey('3')),
-                        ]),
-                        Row(children: [
-                          key('4', onTap: () => onKey('4')),
-                          key('5', onTap: () => onKey('5')),
-                          key('6', onTap: () => onKey('6')),
-                        ]),
-                        Row(children: [
-                          key('7', onTap: () => onKey('7')),
-                          key('8', onTap: () => onKey('8')),
-                          key('9', onTap: () => onKey('9')),
-                        ]),
-                        Row(children: [
-                          key(
-                            allowDecimal ? '.' : '',
-                            onTap: allowDecimal ? () => onKey('.') : null,
-                          ),
-                          key('0', onTap: () => onKey('0')),
-                          key(
-                            '',
-                            onTap: onBackspace,
-                            child: Icon(
-                              Icons.backspace_outlined,
-                              color: c.textPrimary,
+                        Row(
+                          children: [
+                            key('1', onTap: () => onKey('1')),
+                            key('2', onTap: () => onKey('2')),
+                            key('3', onTap: () => onKey('3')),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            key('4', onTap: () => onKey('4')),
+                            key('5', onTap: () => onKey('5')),
+                            key('6', onTap: () => onKey('6')),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            key('7', onTap: () => onKey('7')),
+                            key('8', onTap: () => onKey('8')),
+                            key('9', onTap: () => onKey('9')),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            key(
+                              allowDecimal ? '.' : '',
+                              onTap: allowDecimal ? () => onKey('.') : null,
                             ),
-                          ),
-                        ]),
+                            key('0', onTap: () => onKey('0')),
+                            key(
+                              '',
+                              onTap: onBackspace,
+                              child: Icon(
+                                Icons.backspace_outlined,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
