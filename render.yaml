@@ -1,0 +1,48 @@
+# Blueprint de Render: https://render.com/docs/blueprint-spec
+# En Render: New > Blueprint > elige este repo y la rama. Crea:
+#   1. macrobuddy-api: backend + web (Next.js, API y WebSocket /ws)
+#   2. macrobuddy-app: la app móvil compilada como web (para iPhone)
+# La base de datos va en MongoDB Atlas (M0 gratis); pega su URI en
+# MONGODB_URI cuando Render la pida.
+services:
+  - type: web
+    name: macrobuddy-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --include=dev && (npm run assets || true) && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
+
+  - type: web
+    name: macrobuddy-app
+    runtime: static
+    buildCommand: bash deploy/build-flutter-web.sh
+    staticPublishPath: frontend/build/web
+    buildFilter:
+      paths:
+        - frontend/**
+        - deploy/**
+    autoDeploy: true
+    envVars:
+      - key: API_BASE_URL
+        fromService:
+          type: web
+          name: macrobuddy-api
+          property: host
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

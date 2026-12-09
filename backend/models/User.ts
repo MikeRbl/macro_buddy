@@ -37,7 +37,38 @@ const userSchema = new mongoose.Schema(
     target_carbs: { type: Number, default: 250 },
     target_fats: { type: Number, default: 70 },
     // Modo guiado por coach: bloquea la edición de macros/rutinas en el cliente
+    // Se deriva de los vínculos activos (lib/coach.ts → syncGuidedMode);
+    // el usuario ya no puede cambiarlo.
     is_guided_mode: { type: Boolean, default: false },
+    role: { type: String, enum: ["user", "professional"], default: "user" },
+    // Aceptación del Aviso de privacidad y Términos (lib/legal.ts) y
+    // consentimiento expreso para datos sensibles de salud (LFPDPPP).
+    legal_acceptance: {
+      type: new mongoose.Schema(
+        {
+          version: { type: String, required: true },
+          terms_accepted_at: { type: Date, required: true },
+          privacy_accepted_at: { type: Date, required: true },
+          sensitive_data_consent_at: { type: Date, required: true },
+        },
+        { _id: false }
+      ),
+    },
+    // Solo si role = professional.
+    professional_profile: {
+      type: new mongoose.Schema(
+        {
+          display_name: { type: String, required: true, trim: true, maxlength: 80 },
+          specialty: {
+            type: String,
+            enum: ["nutritionist", "trainer", "both", "doctor"],
+            required: true,
+          },
+          license_id: { type: String, trim: true, maxlength: 40 },
+        },
+        { _id: false }
+      ),
+    },
   },
   { timestamps: true }
 );

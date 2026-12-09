@@ -104,8 +104,12 @@ class ApiClient {
     double? weight,
     double? height,
     String? gender,
+    required String acceptedLegalVersion,
+    required bool sensitiveDataConsent,
   }) {
     return _post('/api/auth/register', {
+      'accepted_legal_version': acceptedLegalVersion,
+      'sensitive_data_consent': sensitiveDataConsent,
       'full_name': fullName,
       'username': username,
       'email': email,
@@ -114,6 +118,31 @@ class ApiClient {
       'height': height,
       'gender': gender,
     });
+  }
+
+  /// Aviso de privacidad (`privacidad`) o Términos (`terminos`), públicos.
+  Future<Map<String, dynamic>> getLegalDoc(String slug) async {
+    http.Response res;
+    try {
+      res = await _client
+          .get(_uri('/api/legal/$slug'))
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw const ApiException(
+        'No se pudo conectar con el servidor. Verifica tu conexión.',
+      );
+    }
+    if (res.statusCode != 200) {
+      throw ApiException(
+        'Error (${res.statusCode})',
+        statusCode: res.statusCode,
+      );
+    }
+    try {
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw const ApiException('Respuesta inválida del servidor.');
+    }
   }
 
   Future<Map<String, dynamic>> login({
@@ -225,28 +254,148 @@ class ApiClient {
     }, token: token);
   }
 
-  /// Vínculo del profesional: activa/desactiva el modo guiado.
-  /// Con el modo activo el backend bloquea (403) la edición de macros.
-  Future<Map<String, dynamic>> setGuidedMode({
+  // ── Vínculo con el profesional ────────────────────────────────────────
+
+  /// Marca la cuenta como profesional (nombre visible y especialidad).
+  Future<Map<String, dynamic>> becomeProfessional({
     required String token,
-    required bool guided,
-  }) {
-    return _patch('/api/auth/profile', {
-      'isGuidedMode': guided,
-    }, token: token);
+    required String displayName,
+    required String specialty,
+  }) => _patch('/api/auth/profile', {
+    'professional': {'displayName': displayName, 'specialty': specialty},
+  }, token: token);
+
+  /// Mis profesionales: vínculos activos y solicitudes pendientes.
+  Future<List<dynamic>> myLinks({required String token}) =>
+      _getList('/api/links/me', token: token);
+
+  /// Canjea el código `MB-XXXX-XX` del profesional.
+  /// `throws: ApiException` (código vencido, ya usado o inválido).
+  Future<Map<String, dynamic>> redeemLinkCode({
+    required String token,
+    required String code,
+  }) => _post('/api/links/redeem', {'code': code}, token: token);
+
+  Future<void> unlinkCoach({
+    required String token,
+    required String linkId,
+  }) async {
+    http.Response res;
+    try {
+      res = await _client
+          .delete(
+            _uri('/api/links/$linkId'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw const ApiException(
+        'No se pudo conectar con el servidor. Verifica tu conexión.',
+      );
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(
+        'No se pudo desvincular (${res.statusCode}).',
+        statusCode: res.statusCode,
+      );
+    }
   }
 
-Future<Map<String, dynamic>> createWorkout({
+  Future<Map<String, dynamic>> createWorkout({
     required String token,
     required String name,
     required List<Map<String, dynamic>> exercises,
+    String? programId,
   }) {
-    return _post(
-      '/api/workouts',
-      {'name': name, 'exercises': exercises},
-      token: token,
-    );
+    return _post('/api/workouts', {
+      'name': name,
+      'exercises': exercises,
+      'program_id': ?programId,
+    }, token: token);
   }
+
+  // ── Programas ─────────────────────────────────────────────────────────
+
+  /// Mis programas (el activo primero) con sus entrenamientos.
+  Future<List<dynamic>> fetchPrograms({required String token}) {
+    return _getList('/api/programs', token: token);
+  }
+
+  /// `body`: name, color, icon, cycles, activate y days (cada uno con
+  /// id opcional, name y exercises).
+  Future<Map<String, dynamic>> createProgram({
+    required String token,
+    required Map<String, dynamic> body,
+  }) => _post('/api/programs', body, token: token);
+
+  Future<Map<String, dynamic>> updateProgram({
+    required String token,
+    required String programId,
+    required Map<String, dynamic> body,
+  }) => _put('/api/programs/$programId', body, token: token);
+
+  Future<Map<String, dynamic>> activateProgram({
+    required String token,
+    required String programId,
+  }) => _post('/api/programs/$programId/activate', const {}, token: token);
+
+  Future<void> deleteProgram({
+    required String token,
+    required String programId,
+  }) async {
+    http.Response res;
+    try {
+      res = await _client
+          .delete(
+            _uri('/api/programs/$programId'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw const ApiException(
+        'No se pudo conectar con el servidor. Verifica tu conexión.',
+      );
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(
+        'No se pudo eliminar el programa (${res.statusCode}).',
+        statusCode: res.statusCode,
+      );
+    }
+  }
+
+  // ── Avisos ────────────────────────────────────────────────────────────
+
+  /// `{ unread, items }`: mis últimos avisos.
+  Future<Map<String, dynamic>> fetchNotifications({
+    required String token,
+  }) async {
+    http.Response res;
+    try {
+      res = await _client
+          .get(
+            _uri('/api/notifications'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw const ApiException(
+        'No se pudo conectar con el servidor. Verifica tu conexión.',
+      );
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException('Error (${res.statusCode})');
+    }
+    try {
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw const ApiException('Respuesta inválida del servidor.');
+    }
+  }
+
+  Future<Map<String, dynamic>> markNotificationsRead({
+    required String token,
+  }) => _post('/api/notifications', const {}, token: token);
 
   Future<List<dynamic>> fetchWorkouts({required String token}) {
     return _getList('/api/workouts', token: token);
@@ -256,9 +405,12 @@ Future<Map<String, dynamic>> createWorkout({
     required String token,
     int? duration,
     String? note,
+    String? workoutId,
     required List<Map<String, dynamic>> sets,
   }) {
     return _post('/api/user_workouts', {
+      // Con el entrenamiento, el servidor guarda programa y ciclo en la sesión.
+      'workout_id': ?workoutId,
       'duration': duration,
       'note': note,
       'sets': sets,
@@ -318,11 +470,9 @@ Future<Map<String, dynamic>> createWorkout({
     required String token,
     required List<String> workoutIds,
   }) {
-    return _put(
-      '/api/workouts/reorder',
-      {'workoutIds': workoutIds},
-      token: token,
-    );
+    return _put('/api/workouts/reorder', {
+      'workoutIds': workoutIds,
+    }, token: token);
   }
 
   Future<List<dynamic>> fetchUserWorkouts({required String token}) {

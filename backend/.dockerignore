@@ -1,0 +1,6 @@
+node_modules
+.next
+.env*
+data/*.parquet
+data/*.jsonl
+public/assets

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { verifyToken, hashPassword, verifyPassword } from "@/lib/auth";
+import { parseProfessionalProfile, patientLocks } from "@/lib/coach";
 
 const GENDERS = ["male", "female", "other", "prefer_not_to_say"] as const;
 type Gender = (typeof GENDERS)[number];
@@ -21,6 +22,8 @@ function publicUser(user: {
   target_carbs?: number | null;
   target_fats?: number | null;
   is_guided_mode?: boolean | null;
+  role?: string | null;
+  professional_profile?: { display_name: string; specialty: string } | null;
 }) {
   return {
     id: user._id.toString(),
@@ -41,7 +44,29 @@ function publicUser(user: {
     targetCarbs: user.target_carbs ?? null,
     targetFats: user.target_fats ?? null,
     isGuidedMode: user.is_guided_mode ?? false,
+    role: user.role ?? "user",
+    professional: user.professional_profile
+      ? {
+          displayName: user.professional_profile.display_name,
+          specialty: user.professional_profile.specialty,
+        }
+      : null,
   };
+}
+
+/** GET /api/auth/profile → el usuario de la sesión, con datos al día. */
+export async function GET(req: NextRequest) {
+  const auth = req.headers.get("authorization") ?? "";
+  let userId: string;
+  try {
+    userId = verifyToken(auth.startsWith("Bearer ") ? auth.slice(7) : "").userId;
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  await connectDB();
+  const user = await User.findById(userId);
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return NextResponse.json({ user: publicUser(user) });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -96,14 +121,17 @@ export async function PATCH(req: NextRequest) {
     user.gender = body.gender as Gender;
   }
 
-  // Modo guiado: el coach bloquea la edición de macros.
+  // Con un profesional vinculado que fija macros, el paciente no los edita.
   const macroFields = [
     "targetCalories",
     "targetProtein",
     "targetCarbs",
     "targetFats",
   ] as const;
-  if (macroFields.some((f) => body[f] != null) && user.is_guided_mode) {
+  if (
+    macroFields.some((f) => body[f] != null) &&
+    (await patientLocks(user._id)).macros
+  ) {
     return NextResponse.json(
       { error: "Macros are locked while guided mode is active" },
       { status: 403 }
@@ -113,9 +141,21 @@ export async function PATCH(req: NextRequest) {
   if (body.targetProtein != null) user.target_protein = Number(body.targetProtein);
   if (body.targetCarbs != null) user.target_carbs = Number(body.targetCarbs);
   if (body.targetFats != null) user.target_fats = Number(body.targetFats);
-  if (typeof body.isGuidedMode === "boolean") {
-    user.is_guided_mode = body.isGuidedMode;
+  // "Validarme como profesional" desde el perfil de la app.
+  // shortcut: sin verificación de cédula, cualquiera puede marcarse; agrega
+  // revisión manual antes de usarlo fuera del proyecto escolar.
+  const professional = parseProfessionalProfile(body.professional);
+  if (professional === null) {
+    return NextResponse.json(
+      { error: "Escribe tu nombre profesional y elige una especialidad." },
+      { status: 400 }
+    );
   }
+  if (professional) {
+    user.role = "professional";
+    user.professional_profile = professional;
+  }
+  // `isGuidedMode` del cliente se ignora: lo decide el vínculo con el profesional.
 
   if (typeof body.username === "string" && body.username.trim()) {
     const username = body.username.trim();

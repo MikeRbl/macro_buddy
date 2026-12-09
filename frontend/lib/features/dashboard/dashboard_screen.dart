@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:table_calendar/table_calendar.dart';
 
+import '../onboarding/onboarding_content.dart';
+import '../onboarding/onboarding_widgets.dart';
 import '../../core/models/workout_session.dart';
 import '../../core/models/user.dart' show WeightEntry;
 import '../../core/widgets/glass_card.dart';
@@ -12,6 +14,7 @@ import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import '../nutrition/nutrition_provider.dart';
 import '../nutrition/steps_provider.dart';
+import '../workouts/coach_notice.dart';
 import '../workouts/workouts_provider.dart';
 import 'dashboard_provider.dart';
 
@@ -109,7 +112,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ],
                     ),
                   ),
-                  _BellButton(hasAlert: true),
+                  const SectionHelpButton(section: AppSection.dashboard),
+                  const SizedBox(width: 8),
+                  Semantics(
+                    button: true,
+                    label: 'Avisos',
+                    child: GestureDetector(
+                      onTap: () => showNoticesSheet(context),
+                      child: _BellButton(
+                        hasAlert: ref.watch(notificationsProvider).isNotEmpty,
+                      ),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 20),
