@@ -4,6 +4,8 @@ import User from "@/models/User";
 import { verifyToken, hashPassword, verifyPassword } from "@/lib/auth";
 import { parseProfessionalProfile, patientLocks } from "@/lib/coach";
 import { publicUser } from "@/lib/publicUser";
+import { passwordPolicyError } from "@/lib/passwordPolicy";
+import { USERNAME_TAKEN, findTaken } from "@/lib/availability";
 
 const GENDERS = ["male", "female", "other", "prefer_not_to_say"] as const;
 type Gender = (typeof GENDERS)[number];
@@ -114,13 +116,10 @@ export async function PATCH(req: NextRequest) {
   if (typeof body.username === "string" && body.username.trim()) {
     const username = body.username.trim();
     if (username !== user.username) {
-      const exists = await User.findOne({
-        username,
-        _id: { $ne: user._id },
-      });
-      if (exists) {
+      const taken = await findTaken(username, "", user._id);
+      if (taken.username) {
         return NextResponse.json(
-          { error: "username is already registered" },
+          { error: USERNAME_TAKEN },
           { status: 409 }
         );
       }
@@ -132,11 +131,12 @@ export async function PATCH(req: NextRequest) {
   if (typeof newPassword === "string" && newPassword) {
     const currentPassword =
       typeof body.currentPassword === "string" ? body.currentPassword : "";
-    if (newPassword.length < 6) {
-      return NextResponse.json(
-        { error: "password must be at least 6 characters" },
-        { status: 400 }
-      );
+    const passwordError = passwordPolicyError(newPassword, {
+      username: user.username,
+      email: user.email,
+    });
+    if (passwordError) {
+      return NextResponse.json({ error: passwordError }, { status: 400 });
     }
     // Las cuentas creadas con Google no tienen contraseña: la crean aquí.
     const valid =

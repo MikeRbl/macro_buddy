@@ -122,6 +122,19 @@ class ApiClient {
     });
   }
 
+  /// Paso 1 del registro: devuelve el mensaje de error si el usuario o el
+  /// correo ya están ocupados, o null si ambos están libres.
+  Future<String?> checkAvailability({
+    required String username,
+    required String email,
+  }) async {
+    final res = await _post('/api/auth/check-availability', {
+      'username': username,
+      'email': email,
+    });
+    return res['error'] as String?;
+  }
+
   /// Inicia sesión (o crea la cuenta) con el ID token de Google.
   Future<Map<String, dynamic>> loginWithGoogle({required String idToken}) {
     return _post('/api/auth/google', {'idToken': idToken});
@@ -424,9 +437,8 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> markNotificationsRead({
-    required String token,
-  }) => _post('/api/notifications', const {}, token: token);
+  Future<Map<String, dynamic>> markNotificationsRead({required String token}) =>
+      _post('/api/notifications', const {}, token: token);
 
   Future<List<dynamic>> fetchWorkouts({required String token}) {
     return _getList('/api/workouts', token: token);

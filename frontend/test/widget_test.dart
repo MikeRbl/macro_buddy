@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:macrobuddy/main.dart';
+import 'package:macrobuddy/core/api/api_client.dart';
 
 import 'package:macrobuddy/core/models/user.dart';
 import 'package:macrobuddy/core/models/workout_session.dart';
@@ -91,9 +92,12 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'Miguel');
     await tester.enterText(find.byType(TextField).at(1), 'bigmike');
     await tester.enterText(find.byType(TextField).at(2), 'mike@test.com');
-    await tester.enterText(find.byType(TextField).at(3), 'secret123');
-    await tester.enterText(find.byType(TextField).at(4), 'distinto123');
+    await tester.enterText(find.byType(TextField).at(3), 'Tortuga27x');
+    await tester.enterText(find.byType(TextField).at(4), 'Distinto27x');
 
+    await tester.ensureVisible(
+      find.widgetWithText(ElevatedButton, 'Siguiente'),
+    );
     await tester.tap(find.widgetWithText(ElevatedButton, 'Siguiente'));
     await tester.pump();
 
@@ -101,17 +105,65 @@ void main() {
     expect(find.text('Paso 1 de 2'), findsOneWidget);
   });
 
-  testWidgets('Register step 1 advances when passwords match', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: RegisterScreen())),
-    );
-
+  Future<void> fillStep1(
+    WidgetTester tester, {
+    String password = 'Tortuga27x',
+  }) async {
     await tester.enterText(find.byType(TextField).at(0), 'Miguel');
     await tester.enterText(find.byType(TextField).at(1), 'bigmike');
     await tester.enterText(find.byType(TextField).at(2), 'mike@test.com');
-    await tester.enterText(find.byType(TextField).at(3), 'secret123');
-    await tester.enterText(find.byType(TextField).at(4), 'secret123');
+    await tester.enterText(find.byType(TextField).at(3), password);
+    await tester.enterText(find.byType(TextField).at(4), password);
+  }
 
+  Widget registerWith(String? availabilityError) => ProviderScope(
+    overrides: [
+      apiClientProvider.overrideWithValue(
+        _FakeAvailabilityClient(availabilityError),
+      ),
+    ],
+    child: const MaterialApp(home: RegisterScreen()),
+  );
+
+  testWidgets('Register step 1 rejects weak passwords', (tester) async {
+    await tester.pumpWidget(registerWith(null));
+    await fillStep1(tester, password: '123456789');
+
+    await tester.ensureVisible(
+      find.widgetWithText(ElevatedButton, 'Siguiente'),
+    );
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Siguiente'));
+    await tester.pump();
+
+    expect(
+      find.textContaining('mayúscula, una minúscula y un número'),
+      findsOneWidget,
+    );
+    expect(find.text('Paso 1 de 2'), findsOneWidget);
+  });
+
+  testWidgets('Register step 1 stops if the username is taken', (tester) async {
+    const taken = 'Ese nombre de usuario ya está en uso. Elige otro.';
+    await tester.pumpWidget(registerWith(taken));
+    await fillStep1(tester);
+
+    await tester.ensureVisible(
+      find.widgetWithText(ElevatedButton, 'Siguiente'),
+    );
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Siguiente'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(taken), findsOneWidget);
+    expect(find.text('Paso 1 de 2'), findsOneWidget);
+  });
+
+  testWidgets('Register step 1 advances when passwords match', (tester) async {
+    await tester.pumpWidget(registerWith(null));
+    await fillStep1(tester);
+
+    await tester.ensureVisible(
+      find.widgetWithText(ElevatedButton, 'Siguiente'),
+    );
     await tester.tap(find.widgetWithText(ElevatedButton, 'Siguiente'));
     await tester.pumpAndSettle();
 
@@ -198,26 +250,27 @@ void main() {
     expect(find.byType(FloatingActionButton), findsNothing);
   });
 
-  testWidgets('Workouts screen shows empty state without the old More section', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: WorkoutsScreen())),
-    );
+  testWidgets(
+    'Workouts screen shows empty state without the old More section',
+    (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: WorkoutsScreen())),
+      );
 
-    expect(find.text('WORKOUT'), findsOneWidget);
-    expect(find.text('Programa activo'), findsOneWidget);
-    expect(find.text('Aún no tienes un programa'), findsOneWidget);
-    expect(find.text('Entrenar sin rutina'), findsOneWidget);
-    // Historial sigue en el encabezado; el + del encabezado se quitó (el FAB
-    // es el único menú para crear).
-    expect(find.byTooltip('Historial'), findsOneWidget);
-    expect(find.byTooltip('Agregar'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Récords personales'), 200);
-    expect(find.text('Récords personales'), findsOneWidget);
-    // "Más" repetía lo del botón +.
-    expect(find.text('Más'), findsNothing);
-  });
+      expect(find.text('WORKOUT'), findsOneWidget);
+      expect(find.text('Programa activo'), findsOneWidget);
+      expect(find.text('Aún no tienes un programa'), findsOneWidget);
+      expect(find.text('Entrenar sin rutina'), findsOneWidget);
+      // Historial sigue en el encabezado; el + del encabezado se quitó (el FAB
+      // es el único menú para crear).
+      expect(find.byTooltip('Historial'), findsOneWidget);
+      expect(find.byTooltip('Agregar'), findsNothing);
+      await tester.scrollUntilVisible(find.text('Récords personales'), 200);
+      expect(find.text('Récords personales'), findsOneWidget);
+      // "Más" repetía lo del botón +.
+      expect(find.text('Más'), findsNothing);
+    },
+  );
 
   testWidgets('Program editor shows tabs, empty state and footer', (
     tester,
@@ -279,7 +332,9 @@ void main() {
   testWidgets('Active workout shows timer and set table', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        child: MaterialApp(home: ActiveWorkoutScreen(exercises: _fixtureExercises)),
+        child: MaterialApp(
+          home: ActiveWorkoutScreen(exercises: _fixtureExercises),
+        ),
       ),
     );
     await tester.pump();
@@ -413,46 +468,44 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Edit profile screen allows pop when profile is complete',
-    (tester) async {
-      final container = ProviderContainer(
-        overrides: [
-          authControllerProvider.overrideWith(
-            () => _TestAuthController(
-              const AuthState(
-                user: AuthUser(
-                  id: 'u1',
-                  username: 'bigmike',
-                  email: 'mike@test.com',
-                  fullName: 'Big Mike',
-                  weight: 85.0,
-                  height: 182.0,
-                ),
+  testWidgets('Edit profile screen allows pop when profile is complete', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        authControllerProvider.overrideWith(
+          () => _TestAuthController(
+            const AuthState(
+              user: AuthUser(
+                id: 'u1',
+                username: 'bigmike',
+                email: 'mike@test.com',
+                fullName: 'Big Mike',
+                weight: 85.0,
+                height: 182.0,
               ),
             ),
           ),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(home: EditProfileScreen()),
         ),
-      );
-      await tester.pump();
+      ],
+    );
+    addTearDown(container.dispose);
 
-      final popScope =
-          tester.widget(find.byWidgetPredicate((w) => w is PopScope))
-              as PopScope;
-      expect(popScope.canPop, isTrue);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: EditProfileScreen()),
+      ),
+    );
+    await tester.pump();
 
-      final appBar = tester.widget<AppBar>(find.byType(AppBar));
-      expect(appBar.automaticallyImplyLeading, isTrue);
-    },
-  );
+    final popScope =
+        tester.widget(find.byWidgetPredicate((w) => w is PopScope)) as PopScope;
+    expect(popScope.canPop, isTrue);
+
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(appBar.automaticallyImplyLeading, isTrue);
+  });
 
   testWidgets('Create workout screen renders empty state and actions', (
     tester,
@@ -470,7 +523,9 @@ void main() {
 
   testWidgets('Empty active workout shows free workout state', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: ActiveWorkoutScreen(exercises: []))),
+      const ProviderScope(
+        child: MaterialApp(home: ActiveWorkoutScreen(exercises: [])),
+      ),
     );
     await tester.pump();
 
@@ -482,7 +537,9 @@ void main() {
     expect(find.text('Terminar entrenamiento'), findsOneWidget);
   });
 
-  testWidgets('App is permanently dark with no appearance setting', (tester) async {
+  testWidgets('App is permanently dark with no appearance setting', (
+    tester,
+  ) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -611,9 +668,7 @@ void main() {
       ];
 
       final container = ProviderContainer(
-        overrides: [
-          dashboardProvider.overrideWith((ref) => mockSessions),
-        ],
+        overrides: [dashboardProvider.overrideWith((ref) => mockSessions)],
       );
       addTearDown(container.dispose);
 
@@ -633,7 +688,9 @@ void main() {
       expect(find.text('1 entreno registrado'), findsOneWidget);
       expect(find.text('Entrenado'), findsOneWidget);
       expect(
-        find.text('Sin datos todavía. Completa tu primer entrenamiento para ver tus métricas.'),
+        find.text(
+          'Sin datos todavía. Completa tu primer entrenamiento para ver tus métricas.',
+        ),
         findsNothing,
       );
     },
@@ -735,40 +792,37 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Workouts screen renders library items in ReorderableListView',
-    (tester) async {
-      final plans = [
-        const WorkoutPlan(id: 'p1', name: 'Upper 1'),
-        const WorkoutPlan(id: 'p2', name: 'Lower 1'),
-      ];
+  testWidgets('Workouts screen renders library items in ReorderableListView', (
+    tester,
+  ) async {
+    final plans = [
+      const WorkoutPlan(id: 'p1', name: 'Upper 1'),
+      const WorkoutPlan(id: 'p2', name: 'Lower 1'),
+    ];
 
-      final container = ProviderContainer(
-        overrides: [
-          workoutProvider.overrideWith(
-            () => _TestWorkoutController(
-              WorkoutsState(workouts: plans),
-            ),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(home: WorkoutsScreen()),
+    final container = ProviderContainer(
+      overrides: [
+        workoutProvider.overrideWith(
+          () => _TestWorkoutController(WorkoutsState(workouts: plans)),
         ),
-      );
-      await tester.pump();
+      ],
+    );
+    addTearDown(container.dispose);
 
-      expect(find.byType(ReorderableListView), findsOneWidget);
-      // "Upper 1" aparece en el programa y en el botón "Empezar siguiente".
-      expect(find.text('Upper 1'), findsNWidgets(2));
-      expect(find.text('Lower 1'), findsOneWidget);
-      expect(find.text('SIGUIENTE'), findsOneWidget);
-    },
-  );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: WorkoutsScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(ReorderableListView), findsOneWidget);
+    // "Upper 1" aparece en el programa y en el botón "Empezar siguiente".
+    expect(find.text('Upper 1'), findsNWidgets(2));
+    expect(find.text('Lower 1'), findsOneWidget);
+    expect(find.text('SIGUIENTE'), findsOneWidget);
+  });
 
   testWidgets(
     'Dashboard dynamic goals calculate targets from library workouts',
@@ -809,9 +863,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           workoutProvider.overrideWith(
-            () => _TestWorkoutController(
-              WorkoutsState(workouts: plans),
-            ),
+            () => _TestWorkoutController(WorkoutsState(workouts: plans)),
           ),
         ],
       );
@@ -885,4 +937,16 @@ class _TestAuthController extends AuthController {
   }) async {
     return null;
   }
+}
+
+class _FakeAvailabilityClient extends ApiClient {
+  _FakeAvailabilityClient(this.error);
+
+  final String? error;
+
+  @override
+  Future<String?> checkAvailability({
+    required String username,
+    required String email,
+  }) async => error;
 }
