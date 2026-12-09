@@ -5,12 +5,12 @@ Todo gratis. Qué corre dónde:
 | Pieza | Dónde | URL de ejemplo |
 |---|---|---|
 | Base de datos | MongoDB Atlas, cluster M0 (gratis, 512 MB) | — |
-| Backend (API + WebSocket `/ws`) y web (`/panel`, `/pro`) | Render, web service `macrobuddy-api` (free) | `https://macrobuddy-api.onrender.com` |
-| App móvil como web (para iPhone) | Render, static site `macrobuddy-app` (free) | `https://macrobuddy-app.onrender.com` |
+| Backend (API + WebSocket `/ws`) y web (`/panel`, `/pro`) | Render, web service `macrobuddy-api` (free) | `https://macrobuddy-api-0yhx.onrender.com` |
+| App móvil como web (para iPhone) | Render, static site `macrobuddy-app` (free) | `https://macrobuddy-app-0yhx.onrender.com` |
 | App Android | Google Play, pista de **prueba interna** | link de invitación de Play |
 
 > El plan free de Render **se duerme tras 15 min sin tráfico** y tarda ~1 min en
-> despertar. Antes de la demo abre `https://macrobuddy-api.onrender.com/api/health`
+> despertar. Antes de la demo abre `https://macrobuddy-api-0yhx.onrender.com/api/health`
 > y espera a ver `{"ok":true,"db":"up"}`. El sitio estático no se duerme.
 
 ## 1. MongoDB Atlas
@@ -63,7 +63,7 @@ Hasta 100 testers por correo.
    ```
 2. **Compila el .aab** apuntando al backend de Render:
    ```bash
-   API_BASE_URL=https://macrobuddy-api.onrender.com bash deploy/build-aab.sh
+   API_BASE_URL=https://macrobuddy-api-0yhx.onrender.com bash deploy/build-aab.sh
    ```
    Sale en `frontend/build/app/outputs/bundle/release/app-release.aab`.
    Antes de cada subida nueva, sube el número tras el `+` en
@@ -88,7 +88,7 @@ El ID de la app es `com.macrobuddy.app` (`frontend/android/app/build.gradle.kts`
 
 ## 4. Para el iPhone
 
-Abrir `https://macrobuddy-app.onrender.com` en Safari > Compartir > *Agregar a
+Abrir `https://macrobuddy-app-0yhx.onrender.com` en Safari > Compartir > *Agregar a
 pantalla de inicio*. Abre a pantalla completa como si fuera app. Funciones nativas como el escáner
 de código de barras o el podómetro pueden no funcionar igual que en Android.
 

@@ -3,7 +3,7 @@
 # o cualquier navegador. La usa el sitio estático de Render (render.yaml),
 # pero también funciona en tu compu:
 #
-#   API_BASE_URL=https://macrobuddy-api.onrender.com bash deploy/build-flutter-web.sh
+#   API_BASE_URL=https://macrobuddy-api-0yhx.onrender.com bash deploy/build-flutter-web.sh
 #
 # Si no hay `flutter` en el PATH, descarga el SDK estable a .flutter-sdk/.
 # Resultado: frontend/build/web
@@ -14,7 +14,7 @@ FRONTEND="$ROOT/frontend"
 FLUTTER_CHANNEL="${FLUTTER_CHANNEL:-stable}"
 
 if [[ -z "${API_BASE_URL:-}" ]]; then
-  echo "Falta API_BASE_URL (ej. https://macrobuddy-api.onrender.com)" >&2
+  echo "Falta API_BASE_URL (ej. https://macrobuddy-api-0yhx.onrender.com)" >&2
   exit 1
 fi
 # Render pasa solo el host (sin https://) cuando viene de `fromService`.
