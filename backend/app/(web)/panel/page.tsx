@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { CredentialList, CREDENTIALS_DISCLAIMER, type Credential } from "../credentials";
 import { Avatar, SPECIALTY, useSession } from "../session";
 
 interface Profile {
@@ -42,7 +43,7 @@ interface CoachLink {
   status: "pending" | "active";
   role: string;
   permissions: { setMacros: boolean; manageRoutines: boolean };
-  professional: { displayName: string | null };
+  professional: { displayName: string | null; credentials?: Credential[] };
 }
 
 interface Data {
@@ -203,6 +204,13 @@ function CoachCard({ links, onChange }: { links: CoachLink[]; onChange: () => vo
               <div className="wrap" style={{ gap: 8 }}>
                 {link.permissions.setMacros && <span className="chip">Macros fijados</span>}
                 {link.permissions.manageRoutines && <span className="chip">Rutinas del coach</span>}
+              </div>
+            )}
+            {(link.professional.credentials?.length ?? 0) > 0 && (
+              <div className="stack" style={{ gap: 8, padding: "10px 0 4px", borderTop: "1px solid #2a2440" }}>
+                <span className="mono eyebrow">Credenciales que compartió</span>
+                <CredentialList items={link.professional.credentials!} />
+                <p className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>{CREDENTIALS_DISCLAIMER}</p>
               </div>
             )}
           </div>
