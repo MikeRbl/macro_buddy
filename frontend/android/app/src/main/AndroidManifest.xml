@@ -5,7 +5,7 @@
     <!-- Podómetro local en Android 10+ (pedometer: TYPE_STEP_COUNTER) -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
     <application
-        android:label="macrobuddy"
+        android:label="MacroBuddy"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
-import { verifyPassword, signToken, type JwtPayload } from "@/lib/auth";
+import { verifyPassword } from "@/lib/auth";
+import { sessionBody } from "@/lib/session";
 import { syncGuidedMode } from "@/lib/coach";
 
 export async function POST(req: NextRequest) {
@@ -27,6 +28,8 @@ export async function POST(req: NextRequest) {
 
   await connectDB();
 
+  // La app pide el correo; el nombre de usuario se sigue aceptando para
+  // cuentas viejas y para la web.
   const email = identifier.toLowerCase();
   const user = await User.findOne({
     $or: [{ email }, { username: identifier }],
@@ -35,6 +38,13 @@ export async function POST(req: NextRequest) {
   if (!user) {
     return NextResponse.json(
       { error: "Invalid credentials" },
+      { status: 401 }
+    );
+  }
+
+  if (!user.password_hash) {
+    return NextResponse.json(
+      { error: "Esta cuenta se creó con Google. Usa “Continuar con Google”." },
       { status: 401 }
     );
   }
@@ -50,39 +60,5 @@ export async function POST(req: NextRequest) {
   // Corrige banderas viejas de cuando el usuario se activaba el modo guiado solo.
   user.is_guided_mode = await syncGuidedMode(user._id);
 
-  const payload: JwtPayload = {
-    userId: user._id.toString(),
-    username: user.username,
-    email: user.email,
-  };
-  const token = signToken(payload);
-
-  return NextResponse.json({
-    token,
-    user: {
-      id: user._id.toString(),
-      username: user.username,
-      email: user.email,
-      fullName: user.full_name ?? null,
-      weight: user.weight ?? null,
-      height: user.height ?? null,
-      bodyFat: user.body_fat ?? null,
-      weightHistory: (user.weight_logs ?? [])
-        .slice(-365)
-        .map((l) => ({ date: l.date, weight: l.weight })),
-      gender: user.gender ?? null,
-      targetCalories: user.target_calories ?? null,
-      targetProtein: user.target_protein ?? null,
-      targetCarbs: user.target_carbs ?? null,
-      targetFats: user.target_fats ?? null,
-      isGuidedMode: user.is_guided_mode ?? false,
-      role: user.role ?? "user",
-      professional: user.professional_profile
-        ? {
-            displayName: user.professional_profile.display_name,
-            specialty: user.professional_profile.specialty,
-          }
-        : null,
-    },
-  });
+  return NextResponse.json(sessionBody(user));
 }

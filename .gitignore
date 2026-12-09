@@ -11,3 +11,6 @@ base/
 
 # Assets del tracker de ejercicios (se servirán desde un servidor externo)
 backend/public/assets/
+
+# SDK de Flutter descargado por deploy/build-flutter-web.sh
+.flutter-sdk/

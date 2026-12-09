@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
-import { hashPassword, signToken, type JwtPayload } from "@/lib/auth";
+import { hashPassword } from "@/lib/auth";
+import { sessionBody } from "@/lib/session";
+import { issueVerificationCode, verificationEnabled } from "@/lib/emailVerification";
 import { parseProfessionalProfile } from "@/lib/coach";
+import { LEGAL_VERSION } from "@/lib/legal";
 
 const PROFESSIONAL_ERROR =
   "professional.displayName and a valid professional.specialty are required";
@@ -57,6 +60,38 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Datos corporales: peso y estatura obligatorios, grasa corporal opcional.
+  const weight = Number(body.weight);
+  const height = Number(body.height);
+  if (!(weight >= 20 && weight <= 400) || !(height >= 80 && height <= 260)) {
+    return NextResponse.json(
+      { error: "Escribe un peso (20–400 kg) y una estatura (80–260 cm) válidos." },
+      { status: 400 }
+    );
+  }
+  let bodyFat: number | undefined;
+  if (body.body_fat != null && body.body_fat !== "") {
+    bodyFat = Number(body.body_fat);
+    if (!(bodyFat >= 2 && bodyFat <= 70)) {
+      return NextResponse.json(
+        { error: "El porcentaje de grasa corporal debe estar entre 2 y 70." },
+        { status: 400 }
+      );
+    }
+  }
+  // Aviso de privacidad + Términos (versión vigente) y consentimiento expreso
+  // para datos sensibles de salud. La app manda ambos al marcar las casillas.
+  if (body.accepted_legal_version !== LEGAL_VERSION || body.sensitive_data_consent !== true) {
+    return NextResponse.json(
+      {
+        error:
+          "Debes aceptar los Términos y condiciones, el Aviso de privacidad y el tratamiento de tus datos de salud para crear tu cuenta.",
+        legalVersion: LEGAL_VERSION,
+      },
+      { status: 400 }
+    );
+  }
+
   // Alta de profesional: `professional: { displayName, specialty, licenseId? }`.
   const professionalProfile = parseProfessionalProfile(body.professional);
   if (professionalProfile === null) {
@@ -77,48 +112,37 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await hashPassword(password);
-  const user = await User.create({
+  const mustVerify = verificationEnabled();
+  const acceptedAt = new Date();
+  const user = new User({
     username,
     email,
     full_name: fullName || undefined,
     password_hash: passwordHash,
-    weight: body.weight != null ? Number(body.weight) : undefined,
-    height: body.height != null ? Number(body.height) : undefined,
+    email_verified: !mustVerify,
+    weight,
+    height,
+    body_fat: bodyFat,
+    weight_logs: [{ date: new Date().toISOString().slice(0, 10), weight }],
     gender: parseGender(body.gender),
     role: professionalProfile ? "professional" : "user",
     professional_profile: professionalProfile,
-  });
-
-  const payload: JwtPayload = {
-    userId: user._id.toString(),
-    username: user.username,
-    email: user.email,
-  };
-  const token = signToken(payload);
-
-  return NextResponse.json(
-    {
-      token,
-      user: {
-        id: user._id.toString(),
-        username: user.username,
-        email: user.email,
-        fullName: user.full_name ?? null,
-        weight: user.weight ?? null,
-        height: user.height ?? null,
-        bodyFat: user.body_fat ?? null,
-        weightHistory: (user.weight_logs ?? [])
-          .slice(-365)
-          .map((l) => ({ date: l.date, weight: l.weight })),
-        gender: user.gender ?? null,
-        targetCalories: user.target_calories ?? null,
-        targetProtein: user.target_protein ?? null,
-        targetCarbs: user.target_carbs ?? null,
-        targetFats: user.target_fats ?? null,
-        isGuidedMode: user.is_guided_mode ?? false,
-        role: user.role ?? "user",
-      },
+    legal_acceptance: {
+      version: LEGAL_VERSION,
+      terms_accepted_at: acceptedAt,
+      privacy_accepted_at: acceptedAt,
+      sensitive_data_consent_at: acceptedAt,
     },
-    { status: 201 }
-  );
+  });
+  if (mustVerify) {
+    try {
+      await issueVerificationCode(user);
+    } catch (err) {
+      // La cuenta se crea igual; desde la app se puede pedir otro código.
+      console.error("[register] no se pudo enviar el código de verificación", err);
+    }
+  }
+  await user.save();
+
+  return NextResponse.json(sessionBody(user), { status: 201 });
 }

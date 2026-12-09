@@ -5,6 +5,7 @@ import '../../core/config/api_config.dart';
 import '../../core/widgets/build_footer.dart';
 import '../../theme/app_theme.dart';
 import 'auth_controller.dart';
+import 'google_auth.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -75,10 +76,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 32),
               TextField(
                 controller: _identifierController,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
                 autocorrect: false,
                 decoration: const InputDecoration(
-                  hintText: 'Correo o nombre de usuario',
+                  hintText: 'Correo electrónico',
                 ),
               ),
               const SizedBox(height: 12),
@@ -118,6 +121,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       )
                     : const Text('Iniciar sesión'),
               ),
+              const GoogleSignInButton(),
               const SizedBox(height: 12),
               TextButton(
                 onPressed: _goToRegister,

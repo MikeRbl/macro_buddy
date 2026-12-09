@@ -12,12 +12,18 @@
  * `--max-items` limita el tamaño de la app: entran los genéricos y los
  * productos más escaneados. El resto se encuentra igual al escanear, vía
  * `GET /api/foods/barcode/:code`.
+ *
+ * Catálogo básico sin Mongo (solo data/genericos_mx.csv, ~120 alimentos):
+ *   npm run export:catalog:basic
+ * Sus ids son el `import_key` ("generic:mango"); la app los cambia por los
+ * del servidor en el primer sync (ver `importKey` en serializeFood).
  */
 import fs from "fs";
 import path from "path";
 import mongoose from "mongoose";
 import { loadEnv } from "../lib/loadEnv";
 import { connectDB } from "../lib/db";
+import { parseGenericsCsv } from "../lib/foodImport";
 import Food from "../models/Food";
 
 /** Debe coincidir con `LocalFoodDb.catalogSchemaVersion` en Flutter. */
@@ -43,28 +49,25 @@ async function openSqlite(file: string): Promise<SqliteDb> {
   return new mod.DatabaseSync(file) as SqliteDb;
 }
 
-async function main() {
-  loadEnv();
-  const argv = process.argv.slice(2);
-  const arg = (name: string) => {
-    const i = argv.indexOf(name);
-    return i >= 0 ? argv[i + 1] : undefined;
-  };
-  const maxItems = Number(arg("--max-items") ?? 40000);
-  const out = path.resolve(arg("--out") ?? "../frontend/Assets/catalog/food_catalog.db");
+/** Lo que el SQLite necesita de cada alimento. */
+interface ExportFood {
+  id: string;
+  name: string;
+  brand?: string | null;
+  search_text: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  base_unit?: string | null;
+  servings?: Array<{ label: string; grams: number }> | null;
+  source: string;
+  popularity?: number | null;
+  version: number;
+  barcodes?: string[] | null;
+}
 
-  await connectDB();
-  const maxVersionDoc = await Food.findOne({}, { version: 1 }).sort({ version: -1 }).lean().exec();
-  const catalogVersion = maxVersionDoc?.version ?? 0;
-
-  const generics = await Food.find({ status: "active", source: "generic" }).lean().exec();
-  const others = await Food.find({ status: "active", source: { $ne: "generic" } })
-    .sort({ popularity: -1 })
-    .limit(Math.max(0, maxItems - generics.length))
-    .lean()
-    .exec();
-  const foods = [...generics, ...others];
-
+async function writeCatalog(out: string, foods: ExportFood[], catalogVersion: number) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   if (fs.existsSync(out)) fs.unlinkSync(out);
   const db = await openSqlite(out);
@@ -104,9 +107,8 @@ async function main() {
   );
   db.exec("BEGIN");
   for (const f of foods) {
-    const id = String(f._id);
     insertFood.run(
-      id,
+      f.id,
       f.name,
       f.brand ?? null,
       f.search_text,
@@ -120,16 +122,11 @@ async function main() {
       f.popularity ?? 0,
       f.version
     );
-    for (const b of f.barcodes ?? []) insertCode.run(b, id);
+    for (const b of f.barcodes ?? []) insertCode.run(b, f.id);
   }
-  db.prepare(`INSERT INTO meta (key, value) VALUES (?, ?)`).run(
-    "catalog_version",
-    String(catalogVersion)
-  );
-  db.prepare(`INSERT INTO meta (key, value) VALUES (?, ?)`).run(
-    "exported_at",
-    new Date().toISOString()
-  );
+  const meta = db.prepare(`INSERT INTO meta (key, value) VALUES (?, ?)`);
+  meta.run("catalog_version", String(catalogVersion));
+  meta.run("exported_at", new Date().toISOString());
   db.exec("COMMIT");
   db.exec("VACUUM");
   db.close();
@@ -138,11 +135,58 @@ async function main() {
     path.join(path.dirname(out), "food_catalog.json"),
     JSON.stringify({ version: catalogVersion, schema: SCHEMA_VERSION, count: foods.length }) + "\n"
   );
+  return fs.statSync(out).size;
+}
 
-  const mb = (fs.statSync(out).size / 1024 / 1024).toFixed(1);
+const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+
+/** Solo genéricos desde el CSV, sin base de datos. Versión 0: el primer sync lo completa. */
+async function exportBasic(out: string, csv: string) {
+  const { items, errors } = parseGenericsCsv(fs.readFileSync(csv, "utf-8"));
+  for (const e of errors) console.warn(e);
+  const foods: ExportFood[] = items.map((c) => ({
+    ...c,
+    id: c.import_key,
+    version: 0,
+  }));
+  const size = await writeCatalog(out, foods, 0);
+  console.log(`Catálogo básico: ${foods.length} genéricos, ${mb(size)} → ${out}`);
+}
+
+async function main() {
+  loadEnv();
+  const argv = process.argv.slice(2);
+  const arg = (name: string) => {
+    const i = argv.indexOf(name);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const maxItems = Number(arg("--max-items") ?? 40000);
+  const out = path.resolve(arg("--out") ?? "../frontend/Assets/catalog/food_catalog.db");
+
+  if (argv.includes("--basic")) {
+    await exportBasic(out, path.resolve(arg("--generics") ?? "data/genericos_mx.csv"));
+    return;
+  }
+
+  await connectDB();
+  const maxVersionDoc = await Food.findOne({}, { version: 1 }).sort({ version: -1 }).lean().exec();
+  const catalogVersion = maxVersionDoc?.version ?? 0;
+
+  const generics = await Food.find({ status: "active", source: "generic" }).lean().exec();
+  const others = await Food.find({ status: "active", source: { $ne: "generic" } })
+    .sort({ popularity: -1 })
+    .limit(Math.max(0, maxItems - generics.length))
+    .lean()
+    .exec();
+  const foods: ExportFood[] = [...generics, ...others].map((f) => ({
+    ...f,
+    id: String(f._id),
+  }));
+
+  const size = await writeCatalog(out, foods, catalogVersion);
   console.log(
     `Catálogo exportado: ${foods.length} alimentos (${generics.length} genéricos), ` +
-      `versión ${catalogVersion}, ${mb} MB → ${out}`
+      `versión ${catalogVersion}, ${mb(size)} → ${out}`
   );
   await mongoose.disconnect();
 }

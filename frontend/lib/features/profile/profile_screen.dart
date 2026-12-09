@@ -9,6 +9,7 @@ import '../../core/widgets/mb_icon.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import '../dashboard/dashboard_provider.dart';
+import '../legal/legal_screen.dart';
 import '../nutrition/my_foods_screen.dart';
 import 'about_screen.dart';
 import 'become_professional_dialog.dart';
@@ -272,6 +273,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       Icons.info_outline,
                       'Acerca de',
                       () => _push(const AboutScreen()),
+                    ),
+                    Divider(height: 1, color: c.input),
+                    _settingsTile(
+                      Icons.gavel_outlined,
+                      'Términos y condiciones',
+                      () => openLegalDoc(context, LegalDocKind.terms),
+                    ),
+                    Divider(height: 1, color: c.input),
+                    _settingsTile(
+                      Icons.privacy_tip_outlined,
+                      'Aviso de privacidad',
+                      () => openLegalDoc(context, LegalDocKind.privacy),
                     ),
                   ],
                 ),

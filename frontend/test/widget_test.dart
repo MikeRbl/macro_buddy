@@ -59,7 +59,7 @@ void main() {
     );
 
     expect(find.text('Inicia sesión'), findsOneWidget);
-    expect(find.text('Correo o nombre de usuario'), findsOneWidget);
+    expect(find.text('Correo electrónico'), findsOneWidget);
     expect(find.text('Contraseña'), findsOneWidget);
     expect(
       find.widgetWithText(ElevatedButton, 'Iniciar sesión'),

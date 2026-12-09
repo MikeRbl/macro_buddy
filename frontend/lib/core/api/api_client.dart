@@ -103,17 +103,77 @@ class ApiClient {
     required String password,
     double? weight,
     double? height,
+    double? bodyFat,
     String? gender,
+    required String acceptedLegalVersion,
+    required bool sensitiveDataConsent,
   }) {
     return _post('/api/auth/register', {
+      'accepted_legal_version': acceptedLegalVersion,
+      'sensitive_data_consent': sensitiveDataConsent,
       'full_name': fullName,
       'username': username,
       'email': email,
       'password': password,
       'weight': weight,
       'height': height,
+      'body_fat': bodyFat,
       'gender': gender,
     });
+  }
+
+  /// Inicia sesión (o crea la cuenta) con el ID token de Google.
+  Future<Map<String, dynamic>> loginWithGoogle({required String idToken}) {
+    return _post('/api/auth/google', {'idToken': idToken});
+  }
+
+  Future<Map<String, dynamic>> verifyEmail({
+    required String token,
+    required String code,
+  }) {
+    return _post('/api/auth/verify-email', {'code': code}, token: token);
+  }
+
+  Future<Map<String, dynamic>> resendVerification({required String token}) {
+    return _post('/api/auth/resend-verification', {}, token: token);
+  }
+
+  /// Config pública del backend (ID de cliente de Google). `{}` si falla.
+  Future<Map<String, dynamic>> authConfig() async {
+    try {
+      final res = await _client
+          .get(_uri('/api/auth/config'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return const {};
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Aviso de privacidad (`privacidad`) o Términos (`terminos`), públicos.
+  Future<Map<String, dynamic>> getLegalDoc(String slug) async {
+    http.Response res;
+    try {
+      res = await _client
+          .get(_uri('/api/legal/$slug'))
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw const ApiException(
+        'No se pudo conectar con el servidor. Verifica tu conexión.',
+      );
+    }
+    if (res.statusCode != 200) {
+      throw ApiException(
+        'Error (${res.statusCode})',
+        statusCode: res.statusCode,
+      );
+    }
+    try {
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw const ApiException('Respuesta inválida del servidor.');
+    }
   }
 
   Future<Map<String, dynamic>> login({

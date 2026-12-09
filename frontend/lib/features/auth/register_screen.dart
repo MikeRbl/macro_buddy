@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/app_theme.dart';
+import '../legal/legal_screen.dart';
 import 'auth_controller.dart';
+import 'body_data_screen.dart';
+import 'google_auth.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -23,6 +26,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
   final _weightController = TextEditingController();
   final _heightController = TextEditingController();
+  final _bodyFatController = TextEditingController();
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -33,6 +37,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     (label: 'Otro', value: 'other'),
   ];
   String? _gender;
+
+  // Ambas casillas son obligatorias: Términos + Aviso de privacidad, y
+  // consentimiento expreso para datos sensibles de salud (LFPDPPP).
+  bool _acceptedLegal = false;
+  bool _healthConsent = false;
 
   String? _formError;
 
@@ -46,6 +55,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _confirmPasswordController.dispose();
     _weightController.dispose();
     _heightController.dispose();
+    _bodyFatController.dispose();
     super.dispose();
   }
 
@@ -63,6 +73,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         password.isEmpty ||
         confirmPassword.isEmpty) {
       error = 'Completa todos los campos para continuar.';
+    } else if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      error =
+          'Escribe un correo válido: te mandaremos un código para '
+          'verificarlo.';
+    } else if (username.length < 3) {
+      error = 'El nombre de usuario debe tener al menos 3 caracteres.';
+    } else if (password.length < 6) {
+      error = 'La contraseña debe tener al menos 6 caracteres.';
     } else if (password != confirmPassword) {
       error = 'Las contraseñas no coinciden.';
     }
@@ -97,12 +115,25 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   Future<void> _submitRegistration() async {
     FocusScope.of(context).unfocus();
-    final weight = double.tryParse(
-      _weightController.text.trim().replaceAll(',', '.'),
+    if (!_acceptedLegal || !_healthConsent) {
+      setState(
+        () => _formError =
+            'Para crear tu cuenta acepta los Términos, el Aviso de '
+            'privacidad y el tratamiento de tus datos de salud.',
+      );
+      return;
+    }
+    final weight = parseDecimal(_weightController.text);
+    final height = parseDecimal(_heightController.text);
+    final bodyFat = parseDecimal(_bodyFatController.text);
+    final error = validateBodyData(
+      weight: weight,
+      height: height,
+      bodyFatText: _bodyFatController.text.trim(),
+      bodyFat: bodyFat,
     );
-    final height = double.tryParse(
-      _heightController.text.trim().replaceAll(',', '.'),
-    );
+    setState(() => _formError = error);
+    if (error != null) return;
 
     await ref
         .read(authControllerProvider.notifier)
@@ -113,7 +144,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           password: _passwordController.text,
           weight: weight,
           height: height,
+          bodyFat: bodyFat,
           gender: _gender,
+          acceptedLegalVersion: kLegalVersion,
+          sensitiveDataConsent: _healthConsent,
         );
 
     if (ref.read(authControllerProvider).isAuthenticated) {
@@ -266,6 +300,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ],
           const SizedBox(height: 32),
           ElevatedButton(onPressed: _goToStep2, child: const Text('Siguiente')),
+          const GoogleSignInButton(),
           const SizedBox(height: 24),
         ],
       ),
@@ -291,7 +326,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Estos datos nos ayudan a personalizar tu perfil.',
+            'Peso y estatura nos ayudan a calcular tus metas. La grasa corporal es opcional.',
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               color: c.textSecondary,
               fontSize: 16,
@@ -362,12 +397,52 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                   ],
                   decoration: const InputDecoration(
-                    hintText: 'Altura',
+                    hintText: 'Estatura',
                     suffixText: 'cm',
                   ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _bodyFatController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            decoration: const InputDecoration(
+              hintText: 'Grasa corporal (opcional)',
+              suffixText: '%',
+            ),
+          ),
+          const SizedBox(height: 24),
+          _ConsentTile(
+            value: _acceptedLegal,
+            onChanged: (v) => setState(() => _acceptedLegal = v),
+            text:
+                'Soy mayor de 18 años y acepto los Términos y condiciones y '
+                'el Aviso de privacidad. Entiendo que MacroBuddy no es un '
+                'profesional de la salud y no verifica a los entrenadores.',
+            links: [
+              (
+                label: 'Términos',
+                onTap: () => openLegalDoc(context, LegalDocKind.terms),
+              ),
+              (
+                label: 'Aviso de privacidad',
+                onTap: () => openLegalDoc(context, LegalDocKind.privacy),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _ConsentTile(
+            value: _healthConsent,
+            onChanged: (v) => setState(() => _healthConsent = v),
+            text:
+                'Doy mi consentimiento expreso para el tratamiento de mis '
+                'datos de salud (peso, estatura, grasa corporal, alimentación '
+                'y actividad física) según el Aviso de privacidad.',
           ),
           if (error != null) ...[
             const SizedBox(height: 16),
@@ -390,6 +465,69 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           const SizedBox(height: 24),
         ],
       ),
+    );
+  }
+}
+
+/// Casilla de aceptación con texto y enlaces a los documentos legales.
+class _ConsentTile extends StatelessWidget {
+  const _ConsentTile({
+    required this.value,
+    required this.onChanged,
+    required this.text,
+    this.links = const [],
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String text;
+  final List<({String label, VoidCallback onTap})> links;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThemeColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Checkbox(value: value, onChanged: (v) => onChanged(v ?? false)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GestureDetector(
+                onTap: () => onChanged(!value),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ),
+              if (links.isNotEmpty)
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    for (final l in links)
+                      TextButton(
+                        onPressed: l.onTap,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(0, 36),
+                          foregroundColor: AppColors.secondaryCyan,
+                        ),
+                        child: Text('Leer ${l.label}'),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
