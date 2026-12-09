@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,13 +7,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Prioridad al arrancar:
 /// 1. URL guardada desde el diálogo "Servidor" del login.
 /// 2. `--dart-define=API_BASE_URL=...` (útil para compilar un APK fijo).
-/// 3. `http://localhost:3000`.
+/// 3. Builds de release (APK/AAB, web): el backend en Render.
+///    En debug (`flutter run`): `http://localhost:3000`.
 ///
 /// El diálogo acepta la IP sola (`192.168.1.10`) o la URL completa
 /// (`http://192.168.1.10:3000`).
 abstract final class ApiConfig {
   static const String _dartDefine = String.fromEnvironment('API_BASE_URL');
-  static const String _kFallback = 'http://localhost:3000';
+  static const String _kProduction = 'https://macrobuddy-api-0yhx.onrender.com';
+  static const String _kLocal = 'http://localhost:3000';
+  static const String _kFallback = kReleaseMode ? _kProduction : _kLocal;
   static const String _storageKey = 'server_base_url';
 
   static String get defaultBaseUrl {
@@ -47,7 +51,7 @@ abstract final class ApiConfig {
     return true;
   }
 
-  /// Vuelve a la URL por defecto (localhost o el `--dart-define`).
+  /// Vuelve a la URL por defecto (`--dart-define`, Render en release o localhost).
   static Future<void> resetBaseUrl() async {
     _baseUrl = defaultBaseUrl;
     final prefs = await SharedPreferences.getInstance();
