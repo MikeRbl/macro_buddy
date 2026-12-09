@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
+import '../../core/utils/password_policy.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -112,6 +113,18 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       return;
     }
 
+    final newPassword = _newPasswordController.text;
+    if (newPassword.isNotEmpty) {
+      final passwordError = passwordPolicyError(
+        newPassword,
+        username: _usernameController.text.trim(),
+      );
+      if (passwordError != null) {
+        setState(() => _error = passwordError);
+        return;
+      }
+    }
+
     setState(() {
       _saving = true;
       _error = null;
@@ -155,7 +168,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   Widget build(BuildContext context) {
     final c = ThemeColors.of(context);
     final user = ref.watch(authControllerProvider).user;
-    final bool isProfileIncomplete = user == null ||
+    final bool isProfileIncomplete =
+        user == null ||
         (user.fullName == null || user.fullName!.trim().isEmpty) ||
         user.weight == null ||
         user.height == null;
@@ -177,164 +191,173 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           title: const Text('Editar Perfil'),
           automaticallyImplyLeading: !isProfileIncomplete,
         ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppColors.screenPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _fullNameController,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(hintText: 'Nombre completo'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _usernameController,
-                textInputAction: TextInputAction.next,
-                autocorrect: false,
-                decoration: const InputDecoration(
-                  hintText: 'Nombre de usuario',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _currentPasswordController,
-                obscureText: _obscureCurrent,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  hintText: 'Contraseña actual',
-                  suffixIcon: IconButton(
-                    onPressed: () =>
-                        setState(() => _obscureCurrent = !_obscureCurrent),
-                    icon: Icon(
-                      _obscureCurrent
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: c.textSecondary,
-                    ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppColors.screenPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _fullNameController,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    hintText: 'Nombre completo',
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _newPasswordController,
-                obscureText: _obscureNew,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  hintText: 'Nueva contraseña',
-                  suffixIcon: IconButton(
-                    onPressed: () => setState(() => _obscureNew = !_obscureNew),
-                    icon: Icon(
-                      _obscureNew
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: c.textSecondary,
-                    ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _usernameController,
+                  textInputAction: TextInputAction.next,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    hintText: 'Nombre de usuario',
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _weightController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                      ],
-                      decoration: const InputDecoration(
-                        hintText: 'Peso',
-                        suffixText: 'kg',
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _currentPasswordController,
+                  obscureText: _obscureCurrent,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    hintText: 'Contraseña actual',
+                    suffixIcon: IconButton(
+                      onPressed: () =>
+                          setState(() => _obscureCurrent = !_obscureCurrent),
+                      icon: Icon(
+                        _obscureCurrent
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: c.textSecondary,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _heightController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                      ],
-                      decoration: const InputDecoration(
-                        hintText: 'Altura',
-                        suffixText: 'cm',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _newPasswordController,
+                  obscureText: _obscureNew,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    hintText: 'Nueva contraseña',
+                    suffixIcon: IconButton(
+                      onPressed: () =>
+                          setState(() => _obscureNew = !_obscureNew),
+                      icon: Icon(
+                        _obscureNew
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: c.textSecondary,
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              // Grasa corporal estimada; es opcional.
-              TextField(
-                controller: _bodyFatController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
                 ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                decoration: const InputDecoration(
-                  hintText: 'Grasa corporal (opcional)',
-                  suffixText: '%',
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _weightController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        decoration: const InputDecoration(
+                          hintText: 'Peso',
+                          suffixText: 'kg',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _heightController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        decoration: const InputDecoration(
+                          hintText: 'Altura',
+                          suffixText: 'cm',
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              _MacrosSection(guided: ref.watch(macrosLockedProvider), controllers: _macroControllers),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: c.input,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _gender,
-                    isExpanded: true,
-                    dropdownColor: c.card,
-                    style: TextStyle(color: c.textPrimary, fontSize: 16),
-                    items: _genders
-                        .map(
-                          (gender) => DropdownMenuItem(
-                            value: gender.value,
-                            child: Text(gender.label),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) =>
-                        setState(() => _gender = value ?? _gender),
-                  ),
-                ),
-              ),
-              if (_error != null) ...[
                 const SizedBox(height: 16),
-                Text(
-                  _error!,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 14),
+                // Grasa corporal estimada; es opcional.
+                TextField(
+                  controller: _bodyFatController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                  ],
+                  decoration: const InputDecoration(
+                    hintText: 'Grasa corporal (opcional)',
+                    suffixText: '%',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _MacrosSection(
+                  guided: ref.watch(macrosLockedProvider),
+                  controllers: _macroControllers,
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: c.input,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _gender,
+                      isExpanded: true,
+                      dropdownColor: c.card,
+                      style: TextStyle(color: c.textPrimary, fontSize: 16),
+                      items: _genders
+                          .map(
+                            (gender) => DropdownMenuItem(
+                              value: gender.value,
+                              child: Text(gender.label),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          setState(() => _gender = value ?? _gender),
+                    ),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    _error!,
+                    style: const TextStyle(
+                      color: AppColors.danger,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : const Text('Guardar Cambios'),
                 ),
               ],
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _saving ? null : _save,
-                child: _saving
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.5),
-                      )
-                    : const Text('Guardar Cambios'),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -375,8 +398,7 @@ class _MacrosSection extends StatelessWidget {
                   ),
                 ),
               ),
-              if (guided)
-                Icon(Icons.lock, color: AppColors.coral, size: 16),
+              if (guided) Icon(Icons.lock, color: AppColors.coral, size: 16),
             ],
           ),
           if (guided) ...[
@@ -395,13 +417,15 @@ class _MacrosSection extends StatelessWidget {
                   child: TextField(
                     controller: controllers[i],
                     enabled: !guided,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                     ],
-                    style: TextStyle(color: c.textPrimary)
-                        .merge(AppTypography.numeric),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                    ).merge(AppTypography.numeric),
                     decoration: InputDecoration(
                       hintText: _labels[i],
                       filled: true,

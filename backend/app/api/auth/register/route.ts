@@ -6,6 +6,8 @@ import { sessionBody } from "@/lib/session";
 import { issueVerificationCode, verificationEnabled } from "@/lib/emailVerification";
 import { parseProfessionalProfile } from "@/lib/coach";
 import { LEGAL_VERSION } from "@/lib/legal";
+import { passwordPolicyError } from "@/lib/passwordPolicy";
+import { EMAIL_TAKEN, USERNAME_TAKEN, findTaken } from "@/lib/availability";
 
 const PROFESSIONAL_ERROR =
   "professional.displayName and a valid professional.specialty are required";
@@ -53,11 +55,9 @@ export async function POST(req: NextRequest) {
   if (!EMAIL_REGEX.test(email)) {
     return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
   }
-  if (password.length < 6) {
-    return NextResponse.json(
-      { error: "password must be at least 6 characters" },
-      { status: 400 }
-    );
+  const passwordError = passwordPolicyError(password, { username, email });
+  if (passwordError) {
+    return NextResponse.json({ error: passwordError }, { status: 400 });
   }
 
   // Datos corporales: peso y estatura obligatorios, grasa corporal opcional.
@@ -100,13 +100,10 @@ export async function POST(req: NextRequest) {
 
   await connectDB();
 
-  const existing = await User.findOne({
-    $or: [{ username }, { email }],
-  });
-  if (existing) {
-    const field = existing.username === username ? "username" : "email";
+  const taken = await findTaken(username, email);
+  if (taken.username || taken.email) {
     return NextResponse.json(
-      { error: `${field} is already registered` },
+      { error: taken.username ? USERNAME_TAKEN : EMAIL_TAKEN },
       { status: 409 }
     );
   }

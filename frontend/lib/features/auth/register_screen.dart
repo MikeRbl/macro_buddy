@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_client.dart';
+import '../../core/utils/password_policy.dart';
 import '../../theme/app_theme.dart';
 import '../legal/legal_screen.dart';
 import 'auth_controller.dart';
@@ -44,6 +46,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   bool _healthConsent = false;
 
   String? _formError;
+  bool _checkingAvailability = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Redibuja la lista de requisitos mientras se escribe la contraseña.
+    _passwordController.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -79,19 +89,40 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           'verificarlo.';
     } else if (username.length < 3) {
       error = 'El nombre de usuario debe tener al menos 3 caracteres.';
-    } else if (password.length < 6) {
-      error = 'La contraseña debe tener al menos 6 caracteres.';
     } else if (password != confirmPassword) {
       error = 'Las contraseñas no coinciden.';
+    } else {
+      error = passwordPolicyError(password, username: username, email: email);
     }
 
     setState(() => _formError = error);
     return error == null;
   }
 
-  void _goToStep2() {
-    if (!_validateStep1()) return;
-    _formError = null;
+  Future<void> _goToStep2() async {
+    if (_checkingAvailability || !_validateStep1()) return;
+    FocusScope.of(context).unfocus();
+    ref.read(authControllerProvider.notifier).clearError();
+    setState(() => _checkingAvailability = true);
+    String? taken;
+    try {
+      taken = await ref
+          .read(apiClientProvider)
+          .checkAvailability(
+            username: _usernameController.text.trim(),
+            email: _emailController.text.trim(),
+          );
+    } on ApiException catch (e) {
+      taken = e.message;
+    } catch (_) {
+      taken = 'Ocurrió un error inesperado. Intenta de nuevo.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _checkingAvailability = false;
+      _formError = taken;
+    });
+    if (taken != null) return;
     _pageController.animateToPage(
       1,
       duration: const Duration(milliseconds: 250),
@@ -291,6 +322,30 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               ),
             ),
           ),
+          if (_passwordController.text.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final r in passwordRequirements(_passwordController.text))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      r.ok ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 16,
+                      color: r.ok ? AppColors.successGreen : c.textSecondary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      r.label,
+                      style: TextStyle(
+                        color: r.ok ? c.textPrimary : c.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
           if (error != null) ...[
             const SizedBox(height: 16),
             Text(
@@ -299,7 +354,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
           ],
           const SizedBox(height: 32),
-          ElevatedButton(onPressed: _goToStep2, child: const Text('Siguiente')),
+          ElevatedButton(
+            onPressed: _checkingAvailability ? null : _goToStep2,
+            child: _checkingAvailability
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Siguiente'),
+          ),
           const GoogleSignInButton(),
           const SizedBox(height: 24),
         ],
