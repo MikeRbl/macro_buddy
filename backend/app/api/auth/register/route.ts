@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { hashPassword, signToken, type JwtPayload } from "@/lib/auth";
 import { parseProfessionalProfile } from "@/lib/coach";
+import { LEGAL_VERSION } from "@/lib/legal";
 
 const PROFESSIONAL_ERROR =
   "professional.displayName and a valid professional.specialty are required";
@@ -57,6 +58,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Aviso de privacidad + Términos (versión vigente) y consentimiento expreso
+  // para datos sensibles de salud. La app manda ambos al marcar las casillas.
+  if (body.accepted_legal_version !== LEGAL_VERSION || body.sensitive_data_consent !== true) {
+    return NextResponse.json(
+      {
+        error:
+          "Debes aceptar los Términos y condiciones, el Aviso de privacidad y el tratamiento de tus datos de salud para crear tu cuenta.",
+        legalVersion: LEGAL_VERSION,
+      },
+      { status: 400 }
+    );
+  }
+
   // Alta de profesional: `professional: { displayName, specialty, licenseId? }`.
   const professionalProfile = parseProfessionalProfile(body.professional);
   if (professionalProfile === null) {
@@ -77,6 +91,7 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await hashPassword(password);
+  const acceptedAt = new Date();
   const user = await User.create({
     username,
     email,
@@ -87,6 +102,12 @@ export async function POST(req: NextRequest) {
     gender: parseGender(body.gender),
     role: professionalProfile ? "professional" : "user",
     professional_profile: professionalProfile,
+    legal_acceptance: {
+      version: LEGAL_VERSION,
+      terms_accepted_at: acceptedAt,
+      privacy_accepted_at: acceptedAt,
+      sensitive_data_consent_at: acceptedAt,
+    },
   });
 
   const payload: JwtPayload = {

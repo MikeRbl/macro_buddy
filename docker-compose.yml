@@ -1,0 +1,25 @@
+# Todo el stack en local con un comando: `docker compose up --build`
+# API + web: http://localhost:3000   ·   MongoDB: localhost:27017
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    ports:
+      - "3000:3000"
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/macrobuddy
+      JWT_SECRET: ${JWT_SECRET:-cambia-esto-en-produccion}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+
+volumes:
+  mongo-data:

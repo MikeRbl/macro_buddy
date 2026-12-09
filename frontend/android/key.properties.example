@@ -1,0 +1,10 @@
+# Copia este archivo como key.properties (está en .gitignore, NUNCA lo subas).
+# Genera el keystore una sola vez con:
+#   keytool -genkey -v -keystore ~/macrobuddy-upload.jks -keyalg RSA \
+#     -keysize 2048 -validity 10000 -alias upload
+# Guarda el .jks y las contraseñas en un lugar seguro: sin ellos no podrás
+# publicar actualizaciones (salvo pidiendo reset de la upload key a Google).
+storePassword=CAMBIA_ESTO
+keyPassword=CAMBIA_ESTO
+keyAlias=upload
+storeFile=/ruta/absoluta/a/macrobuddy-upload.jks
