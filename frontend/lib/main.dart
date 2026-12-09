@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/api_config.dart';
 import 'features/auth/auth_controller.dart';
+import 'features/auth/body_data_screen.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/verify_email_screen.dart';
 import 'features/navigation/main_scaffold.dart';
 import 'features/nutrition/food_catalog_bootstrap.dart';
 import 'features/onboarding/onboarding_controller.dart';
@@ -49,6 +51,15 @@ class AuthGate extends ConsumerWidget {
     }
 
     if (!authState.isAuthenticated) return const LoginScreen();
+
+    // Cuenta nueva: primero confirmar el correo con el código de 6 dígitos.
+    final user = authState.user!;
+    if (!user.emailVerified) return const VerifyEmailScreen();
+
+    // Peso y estatura son obligatorios (las cuentas de Google llegan sin ellos).
+    if (user.weight == null || user.height == null) {
+      return const BodyDataScreen();
+    }
 
     // Usuario nuevo (o que nunca la vio): bienvenida antes de la app.
     final onboarding = ref.watch(onboardingProvider);

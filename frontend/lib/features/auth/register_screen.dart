@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/app_theme.dart';
 import '../legal/legal_screen.dart';
 import 'auth_controller.dart';
+import 'body_data_screen.dart';
+import 'google_auth.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -24,6 +26,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
   final _weightController = TextEditingController();
   final _heightController = TextEditingController();
+  final _bodyFatController = TextEditingController();
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -52,6 +55,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _confirmPasswordController.dispose();
     _weightController.dispose();
     _heightController.dispose();
+    _bodyFatController.dispose();
     super.dispose();
   }
 
@@ -69,6 +73,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         password.isEmpty ||
         confirmPassword.isEmpty) {
       error = 'Completa todos los campos para continuar.';
+    } else if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      error =
+          'Escribe un correo válido: te mandaremos un código para '
+          'verificarlo.';
+    } else if (username.length < 3) {
+      error = 'El nombre de usuario debe tener al menos 3 caracteres.';
+    } else if (password.length < 6) {
+      error = 'La contraseña debe tener al menos 6 caracteres.';
     } else if (password != confirmPassword) {
       error = 'Las contraseñas no coinciden.';
     }
@@ -111,13 +123,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       );
       return;
     }
-    setState(() => _formError = null);
-    final weight = double.tryParse(
-      _weightController.text.trim().replaceAll(',', '.'),
+    final weight = parseDecimal(_weightController.text);
+    final height = parseDecimal(_heightController.text);
+    final bodyFat = parseDecimal(_bodyFatController.text);
+    final error = validateBodyData(
+      weight: weight,
+      height: height,
+      bodyFatText: _bodyFatController.text.trim(),
+      bodyFat: bodyFat,
     );
-    final height = double.tryParse(
-      _heightController.text.trim().replaceAll(',', '.'),
-    );
+    setState(() => _formError = error);
+    if (error != null) return;
 
     await ref
         .read(authControllerProvider.notifier)
@@ -128,6 +144,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           password: _passwordController.text,
           weight: weight,
           height: height,
+          bodyFat: bodyFat,
           gender: _gender,
           acceptedLegalVersion: kLegalVersion,
           sensitiveDataConsent: _healthConsent,
@@ -283,6 +300,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ],
           const SizedBox(height: 32),
           ElevatedButton(onPressed: _goToStep2, child: const Text('Siguiente')),
+          const GoogleSignInButton(),
           const SizedBox(height: 24),
         ],
       ),
@@ -308,8 +326,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Estos datos nos ayudan a personalizar tu perfil. Son '
-            'opcionales y puedes cambiarlos después.',
+            'Peso y estatura nos ayudan a calcular tus metas. La grasa corporal es opcional.',
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               color: c.textSecondary,
               fontSize: 16,
@@ -380,12 +397,24 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                   ],
                   decoration: const InputDecoration(
-                    hintText: 'Altura',
+                    hintText: 'Estatura',
                     suffixText: 'cm',
                   ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _bodyFatController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            decoration: const InputDecoration(
+              hintText: 'Grasa corporal (opcional)',
+              suffixText: '%',
+            ),
           ),
           const SizedBox(height: 24),
           _ConsentTile(
