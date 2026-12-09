@@ -92,7 +92,13 @@ class LocalFoodDb {
     if (await file.exists()) {
       final installed = await _installedInfo(path);
       final sameSchema = installed.schema == info.schema;
-      if (sameSchema && installed.version >= info.version) return;
+      // Un catálogo vacío (instalado antes de que la app trajera alimentos
+      // y nunca sincronizado) se reemplaza por el empaquetado.
+      if (sameSchema &&
+          installed.version >= info.version &&
+          installed.count > 0) {
+        return;
+      }
     }
     final data = await _bundle.load(_catalogAsset);
     await file.parent.create(recursive: true);
@@ -115,7 +121,9 @@ class LocalFoodDb {
     }
   }
 
-  Future<({int version, int schema})> _installedInfo(String path) async {
+  Future<({int version, int schema, int count})> _installedInfo(
+    String path,
+  ) async {
     Database? db;
     try {
       db = await openDatabase(path, readOnly: true, singleInstance: false);
@@ -129,9 +137,13 @@ class LocalFoodDb {
       final version = rows.isEmpty
           ? 0
           : int.tryParse('${rows.first['value']}') ?? 0;
-      return (version: version, schema: schema);
+      final count = Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM foods'),
+          ) ??
+          0;
+      return (version: version, schema: schema, count: count);
     } catch (_) {
-      return (version: 0, schema: 0);
+      return (version: 0, schema: 0, count: 0);
     } finally {
       await db?.close();
     }
@@ -220,6 +232,7 @@ class LocalFoodDb {
         batch.delete('barcodes', where: 'food_id = ?', whereArgs: [id]);
         if (item['deleted'] == true) {
           batch.delete('foods', where: 'id = ?', whereArgs: [id]);
+          _dropBundledCopy(batch, item);
           continue;
         }
         _putFood(batch, item);
@@ -251,8 +264,19 @@ class LocalFoodDb {
     });
   }
 
+  /// Los genéricos empaquetados usan su import_key como id
+  /// ("generic:mango"). Cuando llega el mismo alimento del servidor se
+  /// borra la copia empaquetada para no tenerlo dos veces.
+  void _dropBundledCopy(Batch batch, Map<String, dynamic> item) {
+    final importKey = item['importKey'] as String?;
+    if (importKey == null || importKey == item['id']) return;
+    batch.delete('barcodes', where: 'food_id = ?', whereArgs: [importKey]);
+    batch.delete('foods', where: 'id = ?', whereArgs: [importKey]);
+  }
+
   void _putFood(Batch batch, Map<String, dynamic> item) {
     final id = item['id'] as String;
+    _dropBundledCopy(batch, item);
     final name = item['name'] as String;
     final brand = item['brand'] as String?;
     batch.insert('foods', {
