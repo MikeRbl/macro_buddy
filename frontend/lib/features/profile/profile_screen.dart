@@ -10,7 +10,6 @@ import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import '../dashboard/dashboard_provider.dart';
 import '../legal/legal_screen.dart';
-import '../navigation/shortcuts_sheet.dart';
 import '../nutrition/my_foods_screen.dart';
 import 'about_screen.dart';
 import 'become_professional_dialog.dart';
@@ -43,18 +42,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       title: Text(title, style: TextStyle(color: c.textPrimary, fontSize: 16)),
       trailing: Icon(Icons.chevron_right, color: c.textSecondary),
       onTap: onTap,
-    );
-  }
-
-  void _openShortcuts() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: ThemeColors.dark.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => const ShortcutsSheet(),
     );
   }
 
@@ -246,19 +233,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         color: c.textSecondary,
                       ),
                       onTap: _openEditProfile,
-                    ),
-                    Divider(height: 1, color: c.input),
-                    ListTile(
-                      leading: Icon(Icons.timer_outlined, color: c.textPrimary),
-                      title: Text(
-                        'Herramientas',
-                        style: TextStyle(color: c.textPrimary, fontSize: 16),
-                      ),
-                      trailing: Icon(
-                        Icons.chevron_right,
-                        color: c.textSecondary,
-                      ),
-                      onTap: _openShortcuts,
                     ),
                     Divider(height: 1, color: c.input),
                     _settingsTile(

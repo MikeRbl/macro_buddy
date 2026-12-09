@@ -5,12 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/mb_icon.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
-import '../create_program/add_exercises_sheet.dart';
+import '../create_program/create_program_screen.dart';
 import '../nutrition/food_entry_screen.dart';
 import '../nutrition/nutrition_entry_sheets.dart';
 import '../nutrition/scan_food_flow.dart';
 import '../workout/active_workout_screen.dart';
-import '../workout/workout_models.dart';
 import '../workouts/create_workout_screen.dart';
 
 class _SheetAction {
@@ -93,14 +92,16 @@ void showNutritionQuickActions(BuildContext context) {
   ]);
 }
 
-/// Opciones de la pestaña Workouts: iniciar, crear rutina o añadir ejercicio.
+/// Botón + de la pestaña Workouts. Es el único menú de "crear" de esa
+/// pestaña (antes había otro en el encabezado y una sección "Más" que
+/// repetían lo mismo).
 void showWorkoutQuickActions(BuildContext context) {
-  _showActionSheet(context, 'Workout', [
+  _showActionSheet(context, 'Entrenar', [
     _SheetAction(
-      icon: const Icon(Icons.play_arrow),
+      icon: const Icon(Icons.play_arrow_rounded),
       tint: AppColors.secondaryCyan,
-      title: 'Iniciar entrenamiento vacío',
-      subtitle: 'Entrenamiento libre desde cero',
+      title: 'Entrenamiento libre',
+      subtitle: 'Empieza ya y agrega ejercicios sobre la marcha',
       go: (ctx, nav) async => nav.push(
         MaterialPageRoute<void>(
           builder: (_) => const ActiveWorkoutScreen(exercises: []),
@@ -110,28 +111,20 @@ void showWorkoutQuickActions(BuildContext context) {
     _SheetAction(
       icon: const Icon(Icons.post_add_outlined),
       tint: AppColors.secondaryCyan,
-      title: 'Crear nueva rutina',
-      subtitle: 'Define tus series y repeticiones',
+      title: 'Crear entrenamiento',
+      subtitle: 'Una rutina nueva dentro de tu programa activo',
       go: (ctx, nav) async => nav.push(
         MaterialPageRoute<void>(builder: (_) => const CreateWorkoutScreen()),
       ),
     ),
     _SheetAction(
-      icon: MbIcon(MbAssets.dumbbell, color: AppColors.secondaryCyan),
+      icon: const Icon(Icons.rocket_launch_outlined),
       tint: AppColors.secondaryCyan,
-      title: 'Añadir ejercicio',
-      subtitle: 'Del catálogo a tu entrenamiento',
-      go: (ctx, nav) async {
-        final exercise = await showAddExercisesSheet(ctx);
-        if (exercise == null || !ctx.mounted) return;
-        await nav.push(
-          MaterialPageRoute<void>(
-            builder: (_) => ActiveWorkoutScreen(
-              exercises: [PreviewExercise.fromCatalog(exercise)],
-            ),
-          ),
-        );
-      },
+      title: 'Crear programa',
+      subtitle: 'Un plan de varias semanas desde cero',
+      go: (ctx, nav) async => nav.push(
+        MaterialPageRoute<void>(builder: (_) => const ProgramEditorScreen()),
+      ),
     ),
   ]);
 }

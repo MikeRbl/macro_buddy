@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/config/api_config.dart';
 import '../../theme/app_theme.dart';
 import 'workout_models.dart';
 
@@ -8,38 +7,6 @@ class ExerciseInfoSheet extends StatelessWidget {
   const ExerciseInfoSheet({super.key, required this.exercise});
 
   final PreviewExercise exercise;
-
-  Widget _media(BuildContext context) {
-    final c = ThemeColors.of(context);
-    final Widget placeholder = Container(
-      height: 200,
-      color: c.input,
-      child: Icon(Icons.fitness_center, color: c.textSecondary, size: 48),
-    );
-
-    final Widget fallback =
-        exercise.thumbnailUrl != null && exercise.thumbnailUrl!.isNotEmpty
-        ? Image.network(
-            ApiConfig.baseUrl + exercise.thumbnailUrl!,
-            height: 200,
-            width: double.infinity,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => placeholder,
-          )
-        : placeholder;
-
-    if (exercise.gifUrl == null || exercise.gifUrl!.isEmpty) {
-      return fallback;
-    }
-
-    return Image.network(
-      ApiConfig.baseUrl + exercise.gifUrl!,
-      height: 200,
-      width: double.infinity,
-      fit: BoxFit.contain,
-      errorBuilder: (_, _, _) => fallback,
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,11 +17,6 @@ class ExerciseInfoSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppColors.radiusCard),
-              child: _media(context),
-            ),
-            const SizedBox(height: 16),
             Text(
               exercise.name,
               textAlign: TextAlign.center,
