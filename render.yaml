@@ -25,6 +25,14 @@ services:
         sync: false
       - key: DEMO_PASSWORD
         sync: false
+      # Render free bloquea SMTP (puertos 25/465/587): con "off" las cuentas
+      # nuevas nacen verificadas. Cámbialo a "on" solo con plan de pago o un
+      # proveedor de correo que no use SMTP.
+      - key: EMAIL_VERIFICATION
+        value: "off"
+      # ID(s) de cliente OAuth de Google para "Continuar con Google" (separados por coma)
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
 
   - type: web
     name: macrobuddy-app

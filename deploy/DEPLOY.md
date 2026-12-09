@@ -29,7 +29,10 @@ Todo gratis. Qué corre dónde:
 2. *New > Blueprint*, elige el repo y la rama que vas a mostrar. Render lee
    `render.yaml` y propone los dos servicios.
 3. Te pedirá `MONGODB_URI` (pega la de Atlas), `ADMIN_EMAILS` (tu correo, para
-   el panel `/admin`) y `DEMO_PASSWORD` (opcional). `JWT_SECRET` se genera solo.
+   el panel `/admin`) y `DEMO_PASSWORD` (opcional). `JWT_SECRET` se genera solo. `GOOGLE_CLIENT_IDS` es para
+   "Continuar con Google" (puedes dejarlo vacío y el botón no funcionará).
+   `EMAIL_VERIFICATION` queda en `off` porque Render free bloquea el envío de
+   correo por SMTP; las cuentas nuevas quedan verificadas sin código.
 4. *Apply*. El backend tarda ~3-5 min; la app web ~5-8 min (descarga Flutter).
 5. Si tus servicios quedan con otro nombre (porque `macrobuddy-api` ya existía),
    la app web toma la URL del backend sola; solo revisa que abra.
